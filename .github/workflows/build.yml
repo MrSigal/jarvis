@@ -71,6 +71,21 @@ jobs:
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { throw "self-test failed (exit $($p.ExitCode))" }
 
+      - name: Photograph the bubble
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $env:SIGI_VISIBLE = "1"
+          $p = Start-Process -FilePath "dist\JARVIS\JARVIS.exe" -PassThru
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size)
+          $i.Save("$PWD\bubble.png")
+          Get-Content "$env:APPDATA\JARVIS\jarvis.log" -Tail 40
+          Stop-Process -Id $p.Id -Force
+
       - name: Build installer
         shell: pwsh
         run: |
@@ -83,6 +98,7 @@ jobs:
           path: |
             output/JARVIS-Setup.exe
             selftest.txt
+            bubble.png
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.publish

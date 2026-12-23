@@ -12,55 +12,37 @@
   --c:var(--letter);--c2:var(--ink);--cdim:var(--line);--text:var(--ink)}
 @media (prefers-color-scheme:dark){:root{--bg:#12291f;--ink:#e2eee6;--letter:#79c7a4;--sun:#ffc832;--muted:#93b0a2;--field:#1b382c;--line:#315244;--bad:#ff9a8c}}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);color:var(--ink);font:17px/1.5 Alef,"Segoe UI",Arial,sans-serif;overflow:hidden;user-select:none}
+html,body{height:100%}
+body{background:var(--bg);transition:background-color .28s;color:var(--ink);font:17px/1.5 Alef,"Segoe UI",Arial,sans-serif;overflow:hidden;user-select:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--letter);outline-offset:2px}
-.app{height:100%;display:grid;grid-template-rows:44px 1fr auto}
-/* top strip: drag area + window buttons */
-.top{display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 6px}
-.top button{height:32px;min-width:34px;border:0;background:none;border-radius:8px;color:var(--muted);display:grid;place-items:center;-webkit-app-region:no-drag}
-.top button:hover{background:var(--line);color:var(--ink)}
-.winbtns{display:flex;direction:ltr}
-.winbtns .x:hover{background:var(--bad);color:#fff}
-#updateBtn{display:none;background:var(--sun);color:#14342b;font-weight:700;font-size:14px;padding:0 14px}
-#updateBtn.hot{display:block}
-/* the letter samekh is Sigi's face: the dot inside it shows what he is doing */
-.main{min-height:0;display:flex;flex-direction:column;padding:6px 26px 0}
-.face{flex:none;align-self:flex-start;width:148px;height:148px;margin-inline-start:-9px;border:0;background:none;border-radius:28px}
+.bubble{height:100vh;width:100vw;display:flex;align-items:center;gap:12px;padding:10px;cursor:pointer}
+body.left .bubble{flex-direction:row-reverse}
+.face{flex:none;width:56px;height:56px}
 .face svg{width:100%;height:100%;display:block;overflow:visible}
-.ring{fill:none;stroke:var(--letter);stroke-width:13;stroke-linecap:round;stroke-linejoin:round;transition:stroke .25s}
-.dot{fill:var(--letter);transform-origin:50.5px 54px;transform:scale(var(--dot,1));transition:fill .25s}
-body.listening .ring{stroke:var(--sun)} body.listening .dot{fill:var(--ink)}
-body.thinking .dot{animation:roam 1.1s linear infinite}
+.ring{fill:none;stroke:var(--letter);stroke-width:calc(13px + var(--v,0) * 5px);stroke-linecap:round;stroke-linejoin:round;transition:stroke .2s}
+.dot{fill:var(--letter);transform-origin:50.5px 54px;transform:scale(var(--dot,1));transition:fill .2s}
+/* the whole bubble changes colour with what he is doing */
+body.idle:not(.open):not(.sheet-open){--bg:#1c6b52;--letter:#f1f6f2} body.idle:not(.open) .dot{fill:#ffc832}
+body.listening{--bg:#f3bb14;--ink:#14342b;--letter:#14342b;--muted:#4d4310}
+body.thinking{--bg:#1c6b52;--ink:#f1f6f2;--letter:#f1f6f2;--muted:#cfe4da} body.thinking .dot{fill:#ffc832;animation:roam 1.1s linear infinite}
 body.speaking .dot{animation:talk .42s ease-in-out infinite alternate}
 body.opening .ring{stroke-dasharray:100;animation:write .8s cubic-bezier(.5,0,.2,1) both}
-body.opening .dot{animation:arrive .35s .65s ease-out both}
 @keyframes write{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
-@keyframes arrive{from{transform:scale(0)}to{transform:scale(1)}}
 @keyframes roam{from{transform:rotate(0) translateY(-13px)}to{transform:rotate(360deg) translateY(-13px)}}
 @keyframes talk{from{transform:scale(.8)}to{transform:scale(2)}}
-#stateLabel{font-size:34px;line-height:1.15;font-weight:700;margin-top:10px}
-#hint{color:var(--muted);margin-top:4px;min-height:26px}
-.subs{flex:1;min-height:0;overflow:auto;margin-top:18px;padding-bottom:12px;user-select:text;overflow-wrap:anywhere}
-#subUser{color:var(--muted);font-size:16px}
-#subJarvis{font-size:22px;line-height:1.42;margin-top:6px}
-#subAction{color:var(--letter);font-size:15px;margin-top:8px;font-weight:700}
-#problem{display:none;margin-top:10px;font-size:15px;color:var(--bad)}
-#problem.on{display:block}
-#problem button{border:0;background:none;color:inherit;text-decoration:underline;font-weight:700}
-.bottom{display:flex;gap:10px;align-items:center;padding:10px 22px 22px}
-#cmd{flex:1;min-width:0;height:50px;border:0;border-radius:14px;background:var(--field);padding:0 16px;outline-offset:0}
-#cmd::placeholder{color:var(--muted)}
-#talk,#stop{flex:none;width:50px;height:50px;border:0;border-radius:14px;display:grid;place-items:center;background:var(--letter);color:var(--bg)}
-#talk svg,#stop svg{width:22px;height:22px}
-#stop{display:none;background:var(--ink)}
-body.speaking #stop,body.thinking #stop{display:grid} body.speaking #talk,body.thinking #talk{display:none}
-body.listening #talk{background:var(--sun);color:#14342b}
-/* short messages */
-#toasts{position:fixed;inset:auto 22px 84px;display:flex;flex-direction:column;gap:8px;z-index:40;pointer-events:none}
-.toast{background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px}
-.toast.error{background:var(--bad)}
+@keyframes come{from{opacity:0}to{opacity:1}}
+.words{display:none;flex:1;min-width:0;padding-inline-end:12px}
+body.open .words{display:block;animation:come .18s ease-out}
+#stateLabel{font-size:20px;line-height:1.2;font-weight:700}
+#line{font-size:16px;line-height:1.35;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow-wrap:anywhere}
+body.speaking #line,body.idle #line{color:var(--ink)}
+body.speaking #stateLabel,body.idle #stateLabel,body.typing #stateLabel,body.typing #line{display:none}
+#cmd{display:none;width:100%;height:44px;border:0;background:none;outline:none;font-size:18px} #cmd::placeholder{color:var(--muted)}
+body.typing #cmd{display:block}
+body.news:not(.open) .dot{animation:talk .8s ease-in-out infinite alternate}
+#updateBtn{display:none} #updateBtn.hot{display:block;width:100%;margin-bottom:14px}
 /* settings */
 #settings{position:fixed;inset:0;background:var(--bg);display:none;z-index:30}
 #settings.open{display:block}
@@ -93,39 +75,17 @@ details[open] summary::after{transform:rotate(225deg)}
 </style>
 </head>
 <body class="idle opening">
-<div class="app">
-  <header class="top pywebview-drag-region">
-    <button id="openSettings" title="הגדרות" aria-label="הגדרות"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button>
-    <button id="updateBtn">עדכון</button>
-    <div class="winbtns">
-      <button id="wMin" title="מזער" aria-label="מזער">&#8211;</button>
-      <button id="wClose" title="סגור" aria-label="סגור" class="x">&#10005;</button>
-    </div>
-  </header>
-  <section class="main">
-    <button class="face" id="reactor" title="לחץ כדי לדבר" aria-label="דבר עם סיגי"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="ring" pathLength="100" d="M11 19H56C78 19 87 35 87 52C87 73 71 88 50 88C29 88 14 73 14 53C14 39 19 28 27 20"/><circle class="dot" cx="50.500" cy="54" r="7"/></svg></button>
-    <div id="stateLabel" role="status">רגע, אני עולה</div>
-    <div id="hint"></div>
-    <div id="problem"></div>
-    <div class="subs">
-      <div id="subUser"></div>
-      <div id="subJarvis"></div>
-      <div id="subAction"></div>
-    </div>
-  </section>
-  <footer class="bottom">
-    <input id="cmd" placeholder="או תכתוב לי כאן" autocomplete="off" spellcheck="false">
-    <button id="talk" title="דבר" aria-label="דבר"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-    <button id="stop" title="עצור" aria-label="עצור"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
-  </footer>
+<div class="bubble pywebview-drag-region" title="לחיצה: דבר איתי. לחיצה כפולה: כתיבה. לחיצה ימנית: הגדרות">
+  <div class="face" id="reactor"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="ring" pathLength="100" d="M11 19H56C78 19 87 35 87 52C87 73 71 88 50 88C29 88 14 73 14 53C14 39 19 28 27 20"/><circle class="dot" cx="50.500" cy="54" r="7"/></svg></div>
+  <div class="words"><div id="stateLabel" role="status"></div><div id="line"></div><input id="cmd" placeholder="מה לעשות?" autocomplete="off" spellcheck="false"></div>
 </div>
-<div id="toasts"></div>
+
 
 <!-- SETTINGS -->
 <div id="settings">
   <div class="sheet">
-    <h2>הגדרות</h2>
-    <div class="sub">הכול נשמר רק במחשב הזה.</div>
+    <h2 class="pywebview-drag-region">הגדרות</h2>
+    <button class="btn" id="updateBtn">עדכון</button><div class="sub">הכול נשמר רק במחשב הזה.</div>
 
     <div class="field">
       <label>מוח</label>
@@ -276,9 +236,7 @@ details[open] summary::after{transform:rotate(225deg)}
 
     <div class="field">
       <label>חלון ורקע</label>
-      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:6px"><input type="checkbox" id="sBg" style="width:auto;height:auto"> כשסוגרים את החלון, סיגי ממשיך להקשיב ברקע (אייקון ליד השעון)</label>
       <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:6px"><input type="checkbox" id="sAuto" style="width:auto;height:auto"> להפעיל את סיגי ברקע כשהמחשב נדלק</label>
-      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:6px"><input type="checkbox" id="sHide" style="width:auto;height:auto"> כשאומרים "היי סיגי" החלון קופץ, ונעלם שוב כשסיימתי</label>
       <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:6px"><input type="checkbox" id="sVLock" style="width:auto;height:auto"> נעילת קול: להקשיב רק לקול שלי</label>
       <div class="help" id="sVLockHelp">כדי שסיגי יכיר את הקול שלך, תגיד לו: "היי סיגי, <b>תלמד את הקול שלי</b>". לביטול: "בטל נעילת קול". הקלדה עובדת תמיד.</div>
     </div>
@@ -320,59 +278,66 @@ const api = () => window.pywebview && window.pywebview.api;
 let target = 0, lvl = 0;
 const dot = document.querySelector('.dot');
 (function follow(){
-  if (document.body.classList.contains('listening')) { lvl += (target - lvl) * .35; target *= .88; dot.style.setProperty('--dot', (1 + lvl * 2.4).toFixed(2)); }
-  else if (lvl) { lvl = target = 0; dot.style.removeProperty('--dot'); }
+  if (document.body.classList.contains('listening')) { lvl += (target - lvl) * .35; target *= .88; dot.style.setProperty('--dot', (1 + lvl * 2.4).toFixed(2)); document.body.style.setProperty('--v', lvl.toFixed(2)); }
+  else if (lvl) { lvl = target = 0; dot.style.removeProperty('--dot'); document.body.style.removeProperty('--v'); }
   requestAnimationFrame(follow);
 })();
-function opening(){ document.body.classList.remove('opening'); void document.body.offsetWidth; document.body.classList.add('opening'); setTimeout(() => document.body.classList.remove('opening'), 1100); }
-opening();
+const B = document.body.classList;
+B.remove('opening'); requestAnimationFrame(() => { B.add('opening'); setTimeout(() => B.remove('opening'), 1000); });
+
+/* ---------- size of the bubble: a small circle, or a short strip that is as tall as its text */
+let shape = '', closing = 0;
+function setShape(s){ if (s !== shape && api()) { shape = s; api().shape(...s.split(':')); } }
+function fit(){
+  if (B.contains('sheet-open')) return;
+  if (!B.contains('open')) { setShape('dot'); return; }
+  const len = $('#line').textContent.length, lines = Math.min(6, Math.ceil(len / 34)), title = !(B.contains('speaking') || B.contains('idle'));
+  setShape('strip:' + Math.max(76, 28 + lines * 22 + (title ? 26 : 0)));
+}
+function openUp(ms){ B.add('open'); clearTimeout(closing); if (ms) closing = setTimeout(shrink, ms); fit(); }
+function shrink(){ if (B.contains('typing') || !B.contains('idle')) return; B.remove('open'); $('#line').textContent = ''; fit(); }
 
 /* ---------- called from Python */
-const LABELS = {idle: 'אני כאן', listening: 'מקשיב', thinking: 'רגע', speaking: 'מדבר'};
-const HINTS = {idle: 'תגיד "היי סיגי" ומה שצריך', listening: 'דבר חופשי', thinking: 'עובד על זה', speaking: ''};
-const problems = {};
-function drawProblems(){
-  const p = $('#problem'), t = Object.values(problems).find(Boolean); p.classList.toggle('on', !!t); p.textContent = '';
-  if (t) { p.append(t + ' '); const b = document.createElement('button'); b.textContent = 'להגדרות'; b.onclick = () => $('#openSettings').click(); p.append(b); }
-}
+const LABELS = {listening: 'מקשיב', thinking: 'עובד על זה'};
 window.hud = {
-  replayBoot(){ opening(); },
+  replayBoot(){},
+  side(left){ B.toggle('left', left); },
   setState(s){
-    document.body.classList.remove('idle', 'listening', 'thinking', 'speaking'); document.body.classList.add(s);
+    const was = this._s; this._s = s; B.remove('idle', 'listening', 'thinking', 'speaking'); B.add(s);
     $('#stateLabel').textContent = LABELS[s] || '';
-    $('#hint').textContent = this._convo && s === 'listening' ? 'אפשר להמשיך. "זהו" מסיים' : (HINTS[s] || '');
-    if (s === 'idle') $('#subAction').textContent = '';
+    if (s === 'listening') { if (was !== 'listening') $('#line').textContent = this._convo ? 'אפשר להמשיך לדבר' : ''; openUp(); }
+    else if (s === 'thinking') { B.remove('typing'); openUp(); }
+    else if (s === 'speaking') openUp();
+    else if (was === 'speaking') openUp(4000); else if (was) { clearTimeout(closing); closing = setTimeout(shrink, 700); }
   },
-  conversation(on){ this._convo = on; this.setState(document.body.classList.contains('listening') ? 'listening' : 'idle'); },
-  addMessage(role, text){
-    if (role === 'user') { this._before = [$('#subUser').textContent, $('#subJarvis').textContent]; $('#subUser').textContent = text; $('#subJarvis').textContent = ''; $('#subAction').textContent = ''; }
-    else $('#subJarvis').textContent = text;
-    $('.subs').scrollTop = 0;
-  },
-  forgetLast(){ if (this._before) { $('#subUser').textContent = this._before[0]; $('#subJarvis').textContent = this._before[1]; } },
-  addAction(text){ $('#subAction').textContent = text; },
-  toast(text, kind='info'){
-    const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = text;
-    $('#toasts').replaceChildren(t); setTimeout(() => t.remove(), kind === 'info' ? 3500 : 7000);
-  },
+  conversation(on){ this._convo = on; },
+  addMessage(role, text){ $('#line').textContent = text; if (role !== 'user') openUp(this._s === 'idle' ? 7000 : 0); else fit(); },
+  forgetLast(){ $('#line').textContent = ''; },
+  addAction(text){ $('#line').textContent = text; fit(); },
+  toast(text, kind='info'){ if (this._s === 'speaking') return; $('#line').textContent = text; openUp(kind === 'info' ? 4000 : 8000); },
   level(v){ target = Math.max(target, v); },
-  updateAvailable(v){ const b = $('#updateBtn'); b.classList.add('hot'); b.textContent = 'עדכון ל־' + v; },
-  setStatus(s){
-    if (s.brain) problems.brain = s.brain === 'online' ? '' : 'חסר מפתח למוח, אז אני מבין רק פקודות פשוטות.';
-    if (s.mic) problems.mic = s.mic === 'online' ? '' : 'אני לא שומע: המיקרופון לא זמין.';
-    if (s.brain || s.mic) drawProblems();
-  }
+  updateAvailable(v){ const b = $('#updateBtn'); b.classList.add('hot'); b.textContent = 'עדכון לגרסה ' + v; B.add('news'); },
+  setStatus(s){ if (s.mic === 'offline') this.toast('אני לא שומע: המיקרופון לא זמין', 'error'); if (s.brain === 'basic') this.toast('חסר לי מפתח של Claude. לחיצה ימנית פותחת הגדרות', 'warn'); }
 };
 
+/* ---------- controls: click = talk (or stop), double click = write, right click = settings, drag = move */
 /* ---------- controls */
-function send(){
-  const v = $('#cmd').value.trim(); if (!v || !api()) return;
-  $('#cmd').value = ''; api().send_text(v);
-}
-$('#cmd').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
-$('#talk').onclick = () => api() && api().push_to_talk();
-$('#reactor').onclick = () => api() && api().push_to_talk();
-$('#stop').onclick = () => api() && api().stop_speaking();
+let down = null, clickT = 0;
+const bubble = $('.bubble');
+bubble.addEventListener('mousedown', e => down = [e.screenX, e.screenY], true);
+bubble.addEventListener('mouseup', e => { if (down && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 5) { down = null; api() && api().moved(); } });
+bubble.addEventListener('click', e => {
+  if (!down || !api() || B.contains('typing')) return;
+  if (!B.contains('idle') && !B.contains('listening')) { api().stop_speaking(); return; }
+  clearTimeout(clickT); clickT = setTimeout(() => api().push_to_talk(), 230);
+});
+bubble.addEventListener('dblclick', () => { clearTimeout(clickT); B.add('typing'); openUp(); api().shape('type'); shape = 'type'; $('#cmd').value = ''; setTimeout(() => $('#cmd').focus(), 60); });
+function endTyping(){ if (B.contains('typing')) { B.remove('typing'); shape = ''; clearTimeout(closing); closing = setTimeout(shrink, 300); } }
+$('#cmd').addEventListener('keydown', e => { if (e.key === 'Escape') endTyping(); if (e.key === 'Enter' && e.target.value.trim()) { const v = e.target.value.trim(); endTyping(); api().send_text(v); } });
+$('#cmd').addEventListener('blur', endTyping);
+$('#cmd').addEventListener('mousedown', e => e.stopPropagation());
+addEventListener('contextmenu', async e => { if (!B.contains('sheet-open')) { e.preventDefault(); openSettings(await api().get_settings()); } });
+hud.settings = async () => openSettings(await api().get_settings());
 document.querySelectorAll('[data-link]').forEach(a => a.onclick = () => api() && api().open_link(a.dataset.link));
 
 /* ---------- settings: every subject is one line that opens */
@@ -393,7 +358,7 @@ function openSettings(cfg){
   $('#sMailPw').value = ''; $('#sMailPw').placeholder = cfg.has_mail_pw ? 'שמורה (השאר ריק כדי לא לשנות)' : 'סיסמת אפליקציה';
   $('#sMailAlerts').checked = cfg.mail_alerts !== false; $('#mailMsg').textContent = '';
   $('#sPause').value = cfg.pause || 1.4; $('#pauseVal').textContent = cfg.pause || 1.4;
-  $('#sBg').checked = cfg.bg !== false; $('#sAuto').checked = cfg.autostart !== false; $('#sHide').checked = cfg.auto_hide !== false; $('#sVLock').checked = !!cfg.voice_lock; $('#sVLock').disabled = !cfg.voice_enrolled;
+  $('#sAuto').checked = cfg.autostart !== false; $('#sVLock').checked = !!cfg.voice_lock; $('#sVLock').disabled = !cfg.voice_enrolled;
   $('#sClaude').value = ''; $('#sClaude').placeholder = cfg.has_claude ? 'שמור ' + cfg.claude_mask + ' (השאר ריק כדי לא לשנות)' : 'sk-ant-…';
   if (cfg.voice) $('#sVoice').value = cfg.voice;
   $('#sEngine').value = cfg.tts_engine || 'edge'; window.__cfg = cfg;
@@ -415,12 +380,12 @@ function openSettings(cfg){
   $('#sRoutines').value = cfg.routines || ''; api().memory_list().then(drawMemory); $('#routineHelp').textContent = cfg.routine_help || ''; $('#routineMsg').textContent = '';
   $('#sSens').value = cfg.wake_threshold; $('#sensVal').textContent = cfg.wake_threshold;
   $('#saveMsg').textContent = '';
-  $('#settings').classList.add('open');
+  B.add('sheet-open'); shape = 'sheet'; api().shape('sheet'); $('#settings').classList.add('open');
 }
 $('#sPause').oninput = e => $('#pauseVal').textContent = e.target.value;
 $('#sSens').oninput = e => $('#sensVal').textContent = e.target.value;
-$('#openSettings').onclick = async () => openSettings(await api().get_settings());
-$('#closeSettings').onclick = () => $('#settings').classList.remove('open');
+function closeSettings(){ $('#settings').classList.remove('open'); B.remove('sheet-open'); shape = ''; fit(); }
+$('#closeSettings').onclick = closeSettings;
 function showBrain(){
   const g = $('#sBrain').value === 'groq';
   $('#groqRow').style.display = g ? 'block' : 'none';
@@ -490,7 +455,7 @@ async function save(quiet){
   const r = await api().save_settings({
     claude_key: $('#sClaude').value, claude_model: $('#sModel').value, see_screen: $('#sSee').checked, daily_limit: $('#sLimit').value, voice: $('#sVoice').value,
     mail_address: $('#sMail').value, mail_pw: $('#sMailPw').value, mail_alerts: $('#sMailAlerts').checked,
-    pause: $('#sPause').value, bg: $('#sBg').checked, autostart: $('#sAuto').checked, auto_hide: $('#sHide').checked, voice_lock: $('#sVLock').checked,
+    pause: $('#sPause').value, autostart: $('#sAuto').checked, voice_lock: $('#sVLock').checked,
     brain_engine: $('#sBrain').value, groq_key: $('#sGroq').value, stt_engine: $('#sStt').value,
     tts_engine: $('#sEngine').value, gemini_key: $('#sGemKey').value, gemini_voice: $('#sGemVoice').value,
     el_key: $('#sElKey').value, el_voice_id: $('#sElVoice').value, el_mood: $('#sElMood').value,
@@ -508,7 +473,7 @@ async function save(quiet){
   else if (key) $('#saveMsg').innerHTML = `<span class="bad">נשמר, אבל ${name} דחה את המפתח: ${key}</span>`;
   else $('#saveMsg').innerHTML = `<span class="ok">נשמר. (עדיין אין מפתח ל־${name} — מצב בסיסי.)</span>`;
   refreshVoiceInd(await api().get_settings());
-  if (!quiet && (r.engine === 'groq' ? r.groq : r.claude) === 'ok') setTimeout(() => $('#settings').classList.remove('open'), 1200);
+  if (!quiet && (r.engine === 'groq' ? r.groq : r.claude) === 'ok') setTimeout(closeSettings, 900);
 }
 $('#saveSettings').onclick = () => save(false);
 $('#calTest').onclick = async () => {
@@ -546,17 +511,14 @@ function refreshVoiceInd(){}
 async function update(b){
   const was = b.innerHTML; b.disabled = true; b.textContent = 'מעדכן…';
   const r = await api().update_now();
-  if (!r.ok) hud.toast('העדכון נכשל: ' + r.error, 'error');
-  else if (!r.updated) hud.toast('זו כבר הגרסה האחרונה.');
-  else { hud.toast('מתקין את גרסה ' + r.version + ' ומיד חוזר'); return; }
-  b.innerHTML = was; b.disabled = false;
+  if (!r.ok) (b.textContent = 'העדכון נכשל');
+  else if (!r.updated) (b.textContent = 'זו הגרסה האחרונה');
+  else { b.textContent = 'מתקין ומיד חוזר'; return; }
+  setTimeout(() => { b.innerHTML = was; b.disabled = false; }, 2500);
 }
 $('#updateBtn').onclick = () => update($('#updateBtn'));
 $('#checkUpdate').onclick = () => update($('#checkUpdate'));
 
-/* ---------- window buttons (frameless window) */
-$('#wMin').onclick = () => api() && api().win('min');
-$('#wClose').onclick = () => api() && api().win('close');
 /* ---------- boot */
 window.addEventListener('pywebviewready', async () => {
   const cfg = await api().ui_ready();
