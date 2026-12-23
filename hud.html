@@ -337,6 +337,7 @@ $('#cmd').addEventListener('keydown', e => { if (e.key === 'Escape') endTyping()
 $('#cmd').addEventListener('blur', endTyping);
 $('#cmd').addEventListener('mousedown', e => e.stopPropagation());
 addEventListener('contextmenu', async e => { if (!B.contains('sheet-open')) { e.preventDefault(); openSettings(await api().get_settings()); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && B.contains('sheet-open')) { closeSettings(); hud.toast('תגיד "היי סיגי" ומה שצריך'); } });
 hud.settings = async () => openSettings(await api().get_settings());
 document.querySelectorAll('[data-link]').forEach(a => a.onclick = () => api() && api().open_link(a.dataset.link));
 
