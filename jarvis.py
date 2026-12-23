@@ -351,6 +351,11 @@ class UI:
             u.SetWindowLongPtrW(h, -20, u.GetWindowLongPtrW(h, -20) & ~0x40000 | 0x80 | 0x08000000)   # TOOLWINDOW | NOACTIVATE
             if not os.environ.get("SIGI_VISIBLE"):                  # (the build server photographs him)
                 u.SetWindowDisplayAffinity(h, 0x11)                 # so he sees what is behind him
+            import ctypes
+            dwm, off, square = ctypes.WinDLL("dwmapi"), ctypes.c_int(1), ctypes.c_int(1)
+            dwm.DwmSetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+            dwm.DwmSetWindowAttribute(h, 2, ctypes.byref(off), 4)      # no window frame drawn around the round shape
+            dwm.DwmSetWindowAttribute(h, 33, ctypes.byref(square), 4)
             self.shape("dot")
         except Exception:
             log.exception("bubble")
@@ -6288,7 +6293,7 @@ def main():
     window = webview.create_window(
         APP_NAME, url=str(HERE / "hud.html"), js_api=Api(),
         width=76, height=76, min_size=(60, 60), background_color="#1c6b52",
-        frameless=True, easy_drag=False, on_top=True,
+        frameless=True, easy_drag=False, on_top=True, shadow=False,
     )
     ui.visible = True
     try:
