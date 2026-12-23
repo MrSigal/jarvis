@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Installing J.A.R.V.I.S
+title Installing Sigi
 echo ==========================================
-echo       Installing J.A.R.V.I.S  - please wait
+echo       Installing Sigi  - please wait
 echo ==========================================
 where python >nul 2>nul
 if errorlevel 1 (
@@ -22,10 +22,10 @@ if errorlevel 1 (
 )
 echo.
 echo Creating desktop shortcut...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$d\JARVIS.lnk\"); $s.TargetPath='%~dp0run_jarvis.bat'; $s.WorkingDirectory='%~dp0'; $s.WindowStyle=7; $s.IconLocation='%SystemRoot%\System32\shell32.dll,43'; $s.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$d\Sigi.lnk\"); $s.TargetPath='%~dp0run_jarvis.bat'; $s.WorkingDirectory='%~dp0'; $s.WindowStyle=7; $s.IconLocation='%SystemRoot%\System32\shell32.dll,43'; $s.Save()"
 echo.
 echo ==========================================
-echo   DONE!  A "JARVIS" icon is now on your desktop.
+echo   DONE!  A "Sigi" icon is now on your desktop.
 echo   Double-click it to start.
 echo ==========================================
 pause
