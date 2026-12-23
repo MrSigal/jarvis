@@ -114,7 +114,7 @@ DEFAULT_CONFIG = {
     "user_name": "אדוני",
     "self_gender": "male",                  # how JARVIS talks about itself: female | male | auto (by voice)
     "user_gender": "male",                  # how JARVIS addresses the user
-    "wake_threshold": 0.5,                  # "היי סיגי": lower = wakes more easily
+    "wake_threshold": 0.6,                  # "היי סיגי": lower = wakes more easily
     "follow_up_seconds": 10,                # after "Hey Jarvis", keep talking without saying it again
     "pause_seconds": 2.0,                   # how long a pause means "I finished talking" (bigger = never cuts you off)
     "min_confidence": 0.25,                  # speech below this confidence is ignored (non-English, noise)
@@ -236,7 +236,7 @@ def load_config():
             cfg["intro_music"] = False                      # the film-style power-up sound belonged to the old look
         cfg["phone_link"] = False
         cfg["follow_up_seconds"] = 10                       # shorter: less chance of picking up talk that isn't for him
-        cfg["wake_threshold"] = 0.5                         # a new wake model, so the old sensitivity doesn't apply
+        cfg["wake_threshold"] = 0.6                         # a new wake model, so the old sensitivity doesn't apply
     if cfg.get("claude_model") == "claude-sonnet-5-5":   # move old installs to the cheap model
         cfg["claude_model"] = "claude-haiku-5-5"
     return cfg
