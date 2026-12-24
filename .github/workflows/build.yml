@@ -167,7 +167,13 @@ jobs:
           New-Item -ItemType Directory -Force "$app\_internal\old_lib", $data | Out-Null
           "old" | Set-Content "$app\_internal\old_lib\leftover.txt"
           "mine" | Set-Content "$data\memory.json"
+          Invoke-WebRequest "https://github.com/MrSigal/jarvis/releases/download/v11.0/JARVIS-Setup.exe" -OutFile old.exe
+          $o = Start-Process "$PWD\old.exe" -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          $null = $o.Handle; $null = $o.WaitForExit(300000); Start-Sleep 15
+          "OLD RUNNING: " + @(Get-Process JARVIS -ErrorAction SilentlyContinue).Count
+          "mine" | Set-Content "$env:APPDATA\JARVIS\memory.json"
           $first = Update
+          "OLD LEFT: proc " + @(Get-Process JARVIS -ErrorAction SilentlyContinue).Count + " folder " + (Test-Path "$env:LOCALAPPDATA\Programs\JARVIS") + " link " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\JARVIS.lnk") + " data " + (Test-Path "$env:APPDATA\JARVIS\memory.json") + " reg " + (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7E4B2C1A-5D3F-4A8E-9B6C-JARVIS000001}_is1") + " newlink " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Sigi.lnk") + " startup " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Sigi.lnk")
           if (Test-Path "$app\_internal\old_lib") { throw "files of the old version stayed" }
           $second = Update
           if ($first -eq $second) { throw "the running program was not replaced" }
