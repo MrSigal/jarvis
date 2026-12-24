@@ -411,6 +411,7 @@ def test_media_power_unknown(monkeypatch):
     assert apps.media("next")["ok"] and u.keys == [(0xB0, 1), (0xB0, 3)]
     assert not apps.media("x")["ok"] and not apps.power("x")["ok"] and not apps.window("x")["ok"]
     assert apps.power("restart")["ok"] and ran[0][0][1:] == ["/r", "/t", "10"] and not ran[0][1].get("shell")
+    assert apps.power("cancel")["ok"] and ran[1][0][1:] == ["/a"]       # "עצור" right after he approved it
     monkeypatch.setattr(apps, "_powershell", lambda c, *_: subprocess.CompletedProcess(c, 0, "", ""))
     assert apps.run_powershell("Get-Date") == {"ok": True, "exit_code": 0, "output": ""}
 

@@ -212,6 +212,13 @@ def test_goodbye_ends_it(app, word):
     assert app.brain.asked == ["שאלה"] and app.brain.stops == 1
 
 
+@pytest.mark.parametrize("word,off", [("תודה", True), ("עצור", False)])
+def test_thanks_does_not_call_off_a_shutdown(app, word, off):
+    app.brain.leaving, app.ears.wakes, app.ears.script = 5.0, ["כן"], [word]
+    app.turn()
+    assert (app.brain.leaving == 0.0) is off
+
+
 def test_question_and_guiding_wait_longer(app):
     app.brain.answers = ["לשלוח?"]
     app.think("תשלח")

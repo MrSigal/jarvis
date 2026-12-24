@@ -663,7 +663,7 @@ def media(action):
 
 # ---------------------------------------------------------------- power and PowerShell (the brain asks for consent first)
 def power(action):
-    args = {"restart": ["/r", "/t", "10"], "shutdown": ["/s", "/t", "10"], "sign_out": ["/l"]}
+    args = {"restart": ["/r", "/t", "10"], "shutdown": ["/s", "/t", "10"], "cancel": ["/a"], "sign_out": ["/l"]}
     if action not in args and action not in ("lock", "sleep"):
         return {"ok": False, "error": "פעולה לא מוכרת"}
     if OS != "Windows":

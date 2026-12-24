@@ -382,6 +382,8 @@ class Assistant:
                 if q:
                     if BYE.fullmatch(plain(q)) or Ears.is_stop(q):
                         if self.brain:
+                            if not Ears.is_stop(q):
+                                self.brain.leaving = 0.0      # "תודה" after an approved shutdown doesn't call it off
                             self.brain.stop()     # a question that waits for a yes is off, and so are the marks
                         break
                     waited = time.monotonic() - last

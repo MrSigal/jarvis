@@ -519,8 +519,9 @@ class UI:
             from webview.platforms import winforms
             if not winforms.is_chromium:                            # the old Explorer engine can't show the page at all
                 raise RuntimeError("WebView2 is missing")
-        # one folder for the browser's files: by default each start leaves a new one in Temp
-        webview.start(func, debug=False, storage_path=str(DATA_DIR / "webview"))
+        # one folder for the browser's files: by default each start leaves a new one in Temp.
+        # private: WebView2 runs InPrivate, so nothing typed is kept for autofill
+        webview.start(func, debug=False, private_mode=True, storage_path=str(DATA_DIR / "webview"))
 
 
 ui = UI()
