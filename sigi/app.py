@@ -733,7 +733,7 @@ def run():
 def selftest():
     """Build server: can the packaged program load and use everything? One OK/FAIL line each; 0 = all good."""
     from pathlib import Path
-    out = Path(os.environ.get("JARVIS_SELFTEST_OUT") or core.DATA_DIR / "selftest.txt")
+    out = Path(os.environ.get("SIGI_SELFTEST_OUT") or core.DATA_DIR / "selftest.txt")
     lines, now = [], ["start"]
 
     def write(result):
@@ -852,7 +852,7 @@ def selftest():
     for mod in modules + (["comtypes", "uiautomation"] if OS == "Windows" else []):
         step(f"import {mod}", lambda m=mod: __import__(m) and None)
     step("brain", lambda: __import__("sigi.brain", fromlist=["Brain"]).Brain() and None)
-    step("icon", lambda: (HERE / "assets" / "jarvis.ico").read_bytes()[:4] and None)
+    step("icon", lambda: (HERE / "assets" / "sigi.ico").read_bytes()[:4] and None)
     step("settings file", config)
     step("wake name", peaks)
     step("ears", ears)

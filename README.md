@@ -3,12 +3,12 @@
 עוזר קולי ל-Windows. אומרים "היי סיגי" ומה צריך, והוא רואה את המסך ועושה את זה, או מסמן על המסך איפה ללחוץ.
 
 ## התקנה
-1. מורידים את [JARVIS-Setup.exe](https://github.com/MrSigal/jarvis/releases/latest/download/JARVIS-Setup.exe) ופותחים. אם מופיע מסך כחול: **More info** ואז **Run anyway** (לקובץ אין חתימה דיגיטלית).
+1. מורידים את [Sigi-Setup.exe](https://github.com/MrSigal/sigi/releases/latest/download/Sigi-Setup.exe) ופותחים. אם מופיע מסך כחול: **More info** ואז **Run anyway** (לקובץ אין חתימה דיגיטלית).
 2. מדביקים מפתח של Claude מ-[console.anthropic.com](https://console.anthropic.com/settings/keys).
 
 המפתח **בתשלום**: Anthropic גובה לפי שימוש. בהגדרות יש תקרה יומית (ברירת המחדל: 1 דולר), וסיגי עוצר כשמגיעים אליה. זו הערכה שלו; הסכום המדויק נמצא באתר של Anthropic.
 
-מי שיש לו גרסה קודמת: העדכון מחליף אותה במקום, והמפתח עובר לבד. הקבצים הישנים שלה (זיכרון, תזכורות) נשארים בתיקייה `%APPDATA%\JARVIS`, וסיגי לא קורא אותם. צריך Windows 10 או 11, מיקרופון ואינטרנט.
+צריך Windows 10 או 11, מיקרופון ואינטרנט.
 
 ## שימוש
 - **לעשות:** "היי סיגי, תפתח את YouTube ותחפש שיעור גיטרה".
@@ -33,7 +33,7 @@
 - פקודות פשוטות כמו "תגביר" או "תפתח כרום" לא עוברות דרך Claude ולא עולות כסף.
 
 ## הסרה
-הגדרות Windows ← אפליקציות ← Sigi ← הסר. ההגדרות נשארות בתיקייה `%APPDATA%\JARVIS`, ואפשר למחוק אותה.
+הגדרות Windows ← אפליקציות ← Sigi ← הסר. ההגדרות נשארות בתיקייה `%APPDATA%\Sigi`, ואפשר למחוק אותה.
 
 ## רישיונות
 זיהוי קול: WeSpeaker ResNet34 (VoxCeleb), CC BY 4.0. בסיס זיהוי השם: openWakeWord, Apache 2.0. גופן: Alef, SIL OFL.

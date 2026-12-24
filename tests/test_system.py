@@ -12,8 +12,8 @@ import pytest
 from sigi import system as S
 
 API = f"https://api.github.com/repos/{S.UPDATE_REPO}/releases/latest"
-URL = f"https://github.com/{S.UPDATE_REPO}/releases/download/v99.0/JARVIS-Setup.exe"
-CDN = "https://release-assets.githubusercontent.com/x/JARVIS-Setup.exe"
+URL = f"https://github.com/{S.UPDATE_REPO}/releases/download/v99.0/Sigi-Setup.exe"
+CDN = "https://release-assets.githubusercontent.com/x/Sigi-Setup.exe"
 SETUP = b"MZ" + b"sigi" * 1000
 
 
@@ -118,7 +118,7 @@ def test_single_instance_and_signal(monkeypatch):
     assert S.already_running() is False
     err[0] = 183
     assert S.already_running() is True
-    assert names[0] == "Global\\MrSigal.JARVIS"      # same as the old versions
+    assert names[0] == "Global\\MrSigal.Sigi"
     assert S.signal_first() is True                  # sent before anyone watches: must not be lost
     got = threading.Event()
     S.watch_signal(got.set)
@@ -130,7 +130,7 @@ def test_startup_shortcut(monkeypatch, tmp_path):
     monkeypatch.setattr(S, "OS", "Windows")
     monkeypatch.setattr(S, "FROZEN", True)
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    exe = tmp_path / "O'Brien" / "JARVIS.exe"
+    exe = tmp_path / "O'Brien" / "Sigi.exe"
     monkeypatch.setattr(sys, "executable", str(exe))
     lnk = S._shortcut_path()
     lnk.parent.mkdir(parents=True)
@@ -142,7 +142,7 @@ def test_startup_shortcut(monkeypatch, tmp_path):
         return types.SimpleNamespace(returncode=0, stderr=b"")
     monkeypatch.setattr(subprocess, "run", run)
     assert S.set_start_with_windows(True)
-    assert "O''Brien" in calls[0] and "'--background'" in calls[0] and lnk.name == "JARVIS.lnk"
+    assert "O''Brien" in calls[0] and "'--background'" in calls[0] and lnk.name == "Sigi.lnk"
     assert S.set_start_with_windows(True) and len(calls) == 1        # already right
     lnk.write_bytes(b"old shortcut")
     assert S.set_start_with_windows(True) and len(calls) == 2
@@ -173,7 +173,7 @@ def test_tray(monkeypatch):
 
 # ---------------------------------------------------------------- updates
 def release(**asset):
-    a = {"name": "JARVIS-Setup.exe", "size": len(SETUP), "browser_download_url": URL,
+    a = {"name": "Sigi-Setup.exe", "size": len(SETUP), "browser_download_url": URL,
          "digest": "sha256:" + hashlib.sha256(SETUP).hexdigest(), **asset}
     return httpx.Response(200, json={"tag_name": "v99.0", "assets": [a]})
 
@@ -255,8 +255,8 @@ def test_update_without_known_size(pc):
     {API: release(size=len(SETUP) + 1)},                                    # cut short
     {API: release(size=len(SETUP) - 1)},                                    # longer than promised
     {API: release(digest="sha256:" + "0" * 64)},
-    {API: release(browser_download_url="https://evil.example/JARVIS-Setup.exe")},
-    {API: release(browser_download_url="http://github.com/JARVIS-Setup.exe")},
+    {API: release(browser_download_url="https://evil.example/Sigi-Setup.exe")},
+    {API: release(browser_download_url="http://github.com/Sigi-Setup.exe")},
     {URL: httpx.Response(302, headers={"location": "https://evil.example/s.exe"}),
      "https://evil.example/s.exe": httpx.Response(200, content=SETUP)},
     {CDN: httpx.Response(404)},

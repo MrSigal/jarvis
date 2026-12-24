@@ -217,7 +217,7 @@ def test_no_wake_model_never_streams_the_room(lab):
 
 
 @pytest.mark.parametrize("text,name", [("היי סיגי", 1), ("סיגי תפתח", 1), ("היי, סיגי!", 1), ("hey sigi", 1), ("הי ציגי", 1),
-                                       ("סיגריה", 0), ("היי גילי", 0), ("ג'רוויס", 0), ("היי סירי", 0), ("תסיגי", 0)])
+                                       ("סיגריה", 0), ("היי סירי", 0), ("תסיגי", 0)])
 def test_name_spelling(lab, text, name):
     assert bool(lab.ears.NAME_RE.search(text)) == bool(name)
 

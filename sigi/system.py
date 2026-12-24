@@ -39,7 +39,7 @@ def start_tray(on_settings, on_write, on_quit):
             remove_tray()
             _call(on_quit)
 
-        icon = pystray.Icon("JARVIS", Image.open(str(HERE / "assets" / "jarvis.ico")), 'סיגי - מקשיב ל"היי סיגי"',
+        icon = pystray.Icon("Sigi", Image.open(str(HERE / "assets" / "sigi.ico")), 'סיגי - מקשיב ל"היי סיגי"',
                             menu=pystray.Menu(
                                 pystray.MenuItem("הגדרות", lambda icon, item: _call(on_settings), default=True),
                                 pystray.MenuItem("כתוב לסיגי", lambda icon, item: _call(on_write)),
@@ -79,7 +79,7 @@ def _open_event(k):
 
 
 def already_running():
-    """True when another copy has the microphone. The mutex name is shared with the old versions."""
+    """True when another copy has the microphone."""
     if OS != "Windows":
         return False
     try:
@@ -130,7 +130,7 @@ def watch_signal(callback):
 
 # ------------------------------------------------------------------ start with Windows
 def _shortcut_path():
-    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/JARVIS.lnk"
+    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/Sigi.lnk"
 
 
 def _shortcut_target():
@@ -140,7 +140,7 @@ def _shortcut_target():
     py = Path(sys.executable)
     if py.name.lower() == "python.exe":
         py = py.with_name("pythonw.exe")
-    return str(py), f'"{HERE / "sigi_main.py"}" --background', str(HERE), str(HERE / "assets" / "jarvis.ico")
+    return str(py), f'"{HERE / "sigi_main.py"}" --background', str(HERE), str(HERE / "assets" / "sigi.ico")
 
 
 def set_start_with_windows(on):
@@ -276,13 +276,13 @@ class Hotkey:
 
 
 # ------------------------------------------------------------------ updates
-SETUP = "JARVIS-Setup.exe"
+SETUP = "Sigi-Setup.exe"
 MAX_SIZE = 1 << 30
 _updating = threading.Lock()
 
 
 def _vtuple(v):
-    """"11.0" -> (11,), so that 11 and 11.0 are the same version. () when it is not a version."""
+    """"2.0" -> (2,), so that 2 and 2.0 are the same version. () when it is not a version."""
     v = str(v).strip().lstrip("vV")
     if not re.fullmatch(r"\d+(\.\d+)*", v):
         return ()

@@ -71,54 +71,10 @@ def test_first_run_defaults(start, tmp_path):
     assert core.VERSION and core.DATA_DIR == tmp_path
 
 
-@pytest.mark.parametrize("stored", [KEY, blob(KEY)])
-def test_import_only_listed_settings(start, tmp_path, stored):
-    old = {"anthropic_api_key": stored, "daily_limit_usd": 2.5, "voice": "he-IL-HilaNeural", "wake_threshold": 0.4,
-           "start_with_windows": False, "_sigi_v100": True, "pause_seconds": 3, "follow_up_seconds": 10,
-           "user_name": "x", "mail_address": "a@b.c", "claude_model": "claude-sonnet-5-6"}
-    put(tmp_path, "config.json", old)
-    others = ("memory.json", "reminders.json", "lists.json", "mail_state.json", "voice_profile.json", "jarvis.log")
-    for name in others:
-        put(tmp_path, name, "old data")
-        os.utime(tmp_path / name, (1, 1))
-    core = start()
-    assert core.CFG == {**core.DEFAULTS, "anthropic_api_key": KEY, "daily_cap": 2.5, "voice": "he-IL-HilaNeural",
-                        "wake_threshold": 0.4, "start_with_windows": False}
-    assert disk(tmp_path)["anthropic_api_key"] == blob(KEY)
-    assert json.loads((tmp_path / "config.json").read_text()) == old
-    for name in others:                                 # neither read, changed nor deleted
-        s = (tmp_path / name).stat()
-        assert (s.st_size, s.st_mtime, s.st_atime) == (8, 1, 1)
-
-
-def test_import_happens_once(start, tmp_path):
-    put(tmp_path, "config.json", {"anthropic_api_key": KEY})
-    core = start()
-    core.CFG["anthropic_api_key"] = ""
-    assert core.save_config()
-    assert start().CFG["anthropic_api_key"] == ""
-
-
-def test_older_config_drops_old_voice_and_sensitivity(start, tmp_path):
-    put(tmp_path, "config.json", {"anthropic_api_key": KEY, "voice": "he-IL-HilaNeural", "wake_threshold": 0.3})
-    core = start()
-    assert core.CFG["voice"] == core.DEFAULTS["voice"] and core.CFG["wake_threshold"] == 0.6
-    assert core.CFG["anthropic_api_key"] == KEY
-
-
-@pytest.mark.parametrize("old", ["{bad", "[]", {"anthropic_api_key": 5, "daily_limit_usd": "abc"}])
-def test_bad_old_config(start, tmp_path, old):
-    put(tmp_path, "config.json", old)
-    core = start()
-    assert core.CFG == core.DEFAULTS
-
-
 @pytest.mark.parametrize("bad", ["", "{\"voice\":", "[1]", "null", "\x00" * 50])
 def test_damaged_settings_survive(start, tmp_path, bad):
-    put(tmp_path, "config.json", {"anthropic_api_key": blob(KEY)})
     put(tmp_path, "sigi.json", bad)
     core = start()
-    assert core.CFG["anthropic_api_key"] == KEY           # recovered from the old file
     assert disk(tmp_path)["voice"] == core.DEFAULTS["voice"]
     assert (tmp_path / "sigi.bad").exists()
 

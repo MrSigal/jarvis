@@ -18,8 +18,8 @@ import traceback
 from pathlib import Path
 
 APP_NAME = "Sigi"
-APP_ID = "MrSigal.JARVIS"
-UPDATE_REPO = "MrSigal/jarvis"
+APP_ID = "MrSigal.Sigi"
+UPDATE_REPO = "MrSigal/sigi"
 OS = platform.system()
 # before Windows 10 2004 a window can't be left out of captures: the call "works" but paints it black in them
 CAN_HIDE = not hasattr(sys, "getwindowsversion") or sys.getwindowsversion().build >= 19041
@@ -32,7 +32,7 @@ def _data_dir():
     if os.environ.get("SIGI_DATA_DIR"):                 # tests and the self-test keep away from the real settings
         path = Path(os.environ["SIGI_DATA_DIR"])
     elif FROZEN:
-        path = Path(os.environ.get("APPDATA") or Path.home()) / "JARVIS"
+        path = Path(os.environ.get("APPDATA") or Path.home()) / "Sigi"
     else:
         path = HERE / "data"
     try:
@@ -44,9 +44,9 @@ def _data_dir():
 
 def _version():
     try:
-        return (HERE / "version.txt").read_text(encoding="utf-8-sig").strip() or "11.0"
+        return (HERE / "version.txt").read_text(encoding="utf-8-sig").strip() or "1.0"
     except (OSError, UnicodeError):
-        return "11.0"
+        return "1.0"
 
 
 VERSION = _version()
@@ -253,22 +253,6 @@ def _open_key(data):
         _blob = (data["anthropic_api_key"], raw)
 
 
-def _import_old():
-    """First run: take only these settings from the old program. Its files are never changed."""
-    old = _read_json(DATA_DIR / "config.json")
-    if old is None and not FROZEN and not os.environ.get("SIGI_DATA_DIR"):
-        old = _read_json(HERE / "config.json")          # run from source, the old one kept it next to the code
-    if not old:
-        return {}
-    new = {"anthropic_api_key": old.get("anthropic_api_key"),
-           "daily_cap": old.get("daily_cap", old.get("daily_limit_usd")),
-           "start_with_windows": old.get("start_with_windows")}
-    if old.get("_sigi_v100"):                           # before v10: another wake model and an imposed voice
-        new.update(voice=old.get("voice"), wake_threshold=old.get("wake_threshold"))
-    log.info("settings imported from the old version")
-    return new
-
-
 def _fill(values):
     """Replace CFG's contents without a moment in which another thread misses a key."""
     CFG.update(values)
@@ -277,7 +261,7 @@ def _fill(values):
 
 
 def load_config():
-    """Fill CFG from sigi.json (or once from the old config.json). Never raises."""
+    """Fill CFG from sigi.json. Never raises."""
     global _blob
     with _lock:
         _blob = ("", "")
@@ -288,7 +272,7 @@ def load_config():
             if data is None:
                 if existed:
                     os.replace(CONFIG_FILE, CONFIG_FILE.with_suffix(".bad"))
-                data = _import_old()
+                data = {}
         except OSError as e:
             log.error("settings can't be read now, using defaults: %s", type(e).__name__)
             data, keep_file = data or {}, True
