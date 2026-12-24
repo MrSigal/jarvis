@@ -20,8 +20,8 @@ button{cursor:pointer}
 
 /* ---------- the glass box ---------- */
 #behind,#lens{position:absolute;top:0;left:0;width:720px;height:260px;pointer-events:none}
-.glass{--g:#10161d;--gsoft:rgba(16,22,29,.66);position:absolute;top:12px;left:260px;width:200px;height:64px;overflow:hidden;opacity:0;cursor:default;color:var(--g);transition:color .25s}
-.dark .glass{--g:#fff;--gsoft:rgba(255,255,255,.74)}
+.glass{--g:#10161d;--gsoft:rgba(16,22,29,.72);position:absolute;top:12px;left:260px;width:200px;height:64px;overflow:hidden;opacity:0;cursor:default;color:var(--g);transition:color .25s}
+.dark .glass{--g:#fff;--gsoft:rgba(255,255,255,.82)}
 /* without WebGL the same glass is made by CSS */
 .css .glass{border-radius:32px;background:rgba(255,255,255,.62);backdrop-filter:blur(20px) saturate(1.7);
   box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 0 0 1px rgba(255,255,255,.4),0 0 0 1px rgba(12,18,30,.08),0 8px 22px rgba(12,18,30,.2)}
@@ -43,11 +43,12 @@ button{cursor:pointer}
 .view.more{mask-image:linear-gradient(transparent,#000 30px)}
 #words{font-size:21px;line-height:30px;text-align:right;overflow-wrap:anywhere}
 #words[dir=ltr] #meter{margin:0 0 0 8px}
-#words.short{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#words.short,.ghost.short{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #words span{transition:opacity .3s}
-#words span.draft{opacity:.62}
+#words span.draft{opacity:.7}
 #words span.new{animation:word .3s ease-out backwards}
-#words.wait{color:var(--gsoft)}
+#words.wait,.ghost.wait{color:var(--gsoft)}
+#meter.late{animation:word .2s .12s ease-out backwards}
 @keyframes word{from{opacity:0}}
 .ghost{font-size:21px;line-height:30px;text-align:right;overflow-wrap:anywhere;position:absolute;inset-inline:0;top:0;pointer-events:none;animation:gone .16s ease-in both}
 @keyframes gone{to{opacity:0}}
@@ -72,7 +73,8 @@ button{cursor:pointer}
 .sheet-open #sheet{display:block;animation:rise .24s var(--out)}
 .sheet-open .glass,.sheet-open #lens,.sheet-open #behind{display:none}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
-#settings,#welcome{height:100%;overflow:auto;padding:0 26px 26px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#settings,#welcome{height:100%;overflow:auto;padding:0 26px 30px;scrollbar-width:none}
+#settings{mask-image:linear-gradient(#000 calc(100% - 30px),transparent)}      /* fades out below: there is more */
 .head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:20px 0 10px;background:var(--ground)}
 h1{font-size:27px;line-height:1.25;font-weight:700}
 .x{width:34px;height:34px;margin-inline-end:-6px;border-radius:50%;display:grid;place-items:center}
@@ -134,6 +136,7 @@ kbd{font:inherit;font-size:14px;line-height:24px;padding:0 9px;border-radius:7px
 .body h1{font-size:30px}
 .body .err{padding-top:0}
 .body .btn.main{margin-top:auto}
+@media (max-height:620px){.scene{height:170px}}      /* small laptops: an error still leaves the button in view */
 @media (prefers-color-scheme:dark){
   :root{--ink:#edf1f3;--soft:rgba(237,241,243,.66);--ground:#151c22;--card:#2a343c;--pane:#46545f;--line:rgba(237,241,243,.15);--wash:rgba(237,241,243,.09);--sea:#7cc3d8;--on:#0d1a20;--bad:#ff9c8c;--ok:#86d3ae}
   .sw[aria-checked=true]{background:#3d93ad}
@@ -157,7 +160,7 @@ kbd{font:inherit;font-size:14px;line-height:24px;padding:0 9px;border-radius:7px
 <div id="sheet">
   <main id="settings" hidden>
     <div class="head pywebview-drag-region"><h1>הגדרות</h1><button class="x" data-close aria-label="לסגור"><svg viewBox="0 0 14 14"><path d="M1 1l12 12M13 1 1 13"/></svg></button></div>
-    <div class="note" id="noMic" hidden>אין מיקרופון מחובר, אז סיגי לא שומע. אפשר בינתיים לכתוב לו.</div>
+    <div class="note" id="noMic" hidden>לא מוצא מיקרופון. בינתיים אפשר לכתוב לי.</div>
 
     <section class="item first" data-row="key">
       <div class="top"><span class="name">מפתח Claude</span><span class="told"></span><span class="fill"></span><button class="btn" id="swap">להחליף</button></div>
@@ -197,7 +200,7 @@ kbd{font:inherit;font-size:14px;line-height:24px;padding:0 9px;border-radius:7px
     </section>
 
     <section class="item" data-row="hotkey">
-      <div class="top"><span class="name" id="n3">קיצור</span><span class="keys" id="keys"></span><span class="told"></span><span class="fill"></span><button class="sw" role="switch" id="hot" aria-labelledby="n3"></button></div>
+      <div class="top"><span class="name" id="n3">קיצור מקלדת</span><span class="keys" id="keys"></span><span class="told"></span><span class="fill"></span><button class="sw" role="switch" id="hot" aria-labelledby="n3"></button></div>
       <div class="err" role="alert"></div>
     </section>
 
@@ -207,7 +210,7 @@ kbd{font:inherit;font-size:14px;line-height:24px;padding:0 9px;border-radius:7px
     </section>
 
     <section class="item" data-row="start_with_windows">
-      <div class="top"><span class="name" id="n5">לעלות עם Windows</span><span class="told"></span><span class="fill"></span><button class="sw" role="switch" data-sw="start_with_windows" aria-labelledby="n5"></button></div>
+      <div class="top"><span class="name" id="n5">להיפתח עם Windows</span><span class="told"></span><span class="fill"></span><button class="sw" role="switch" data-sw="start_with_windows" aria-labelledby="n5"></button></div>
       <div class="err" role="alert"></div>
     </section>
 
@@ -226,15 +229,15 @@ kbd{font:inherit;font-size:14px;line-height:24px;padding:0 9px;border-radius:7px
     </div>
     <div class="body" id="ask">
       <h1>היי, אני סיגי</h1>
-      <p>אומרים "היי סיגי" ומה צריך. אני רואה את המסך ועושה את זה, או מראה איפה ללחוץ.</p>
-      <p class="hint">כדי להתחיל צריך מפתח של Claude: <button class="link" data-link="https://console.anthropic.com/settings/keys">פותחים את האתר</button>, לוחצים Create Key, מעתיקים ומדביקים כאן.</p>
+      <p>תגיד "היי סיגי" ומה אתה צריך. אני רואה את המסך ועושה את זה, או מראה לך איפה ללחוץ.</p>
+      <p class="hint">כדי להתחיל צריך מפתח של Claude: <button class="link" data-link="https://console.anthropic.com/settings/keys">פתח את האתר</button>, לחץ על Create Key, העתק והדבק כאן.</p>
       <input class="key" id="firstKey" type="password" placeholder="sk-ant-..." aria-label="מפתח Claude" autocomplete="off" spellcheck="false">
       <div class="err" id="firstErr" role="alert"></div>
       <button class="btn main" id="start">להתחיל</button>
     </div>
     <div class="body" id="done" hidden>
       <h1>אפשר לדבר</h1>
-      <p>המפתח עובד ושמור רק במחשב הזה, מוצפן.</p>
+      <p>המפתח עובד. הוא מוצפן ושמור רק במחשב הזה.</p>
       <p id="doneHow"></p>
       <button class="btn main" data-close>לסגור ולנסות</button>
     </div>
@@ -278,8 +281,8 @@ void main(){
   vec2 b=box.zw*.5,q=p-box.xy-b;float r=min(rad,min(b.x,b.y)),d=sd(q,b,r);
   /* outside: a hairline and a soft shadow that ends before the window does */
   float s=sd(q-vec2(0.,7.),b-4.,r),shade=mix(.24,.42,dark)*pow(clamp(1.-s/28.,0.,1.),2.6)+mix(.12,.3,dark)*(1.-smoothstep(0.,1.4,d));
-  shade*=smoothstep(0.,6.,p.y)*show;
-  float cover=clamp(.5-d/px,0.,1.)*show;
+  /* none of it under the glass, or a half-faded glass looks dirty */
+  float in_=clamp(.5-d/px,0.,1.),cover=in_*show;shade*=smoothstep(0.,6.,p.y)*show*(1.-in_);
   vec3 c=vec3(0.);
   if(cover>0.){
     vec2 n=normalize(vec2(sd(q+vec2(.5,0.),b,r)-sd(q-vec2(.5,0.),b,r),sd(q+vec2(0.,.5),b,r)-sd(q-vec2(0.,.5),b,r))+1e-5);
@@ -303,7 +306,7 @@ void main(){
       c=mix(c,sun,clamp(I*busy*(line+glow*.42),0.,1.));
     }
   }
-  c=clamp(c,0.,1.);float al=cover+shade*(1.-cover);
+  c=clamp(c,0.,1.);float al=cover+shade;
   gl_FragColor=vec4(c*cover,al);
 }`));
     gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error('link');
@@ -322,13 +325,13 @@ void main(){
   };
   const near = layer(0, 360, 130, 1.1), far = layer(1, 180, 65, 5);
   cv.addEventListener('webglcontextlost', () => { B.add('css'); lost = true; });
-  let lost = false;
+  let lost = false, drawn = '';
   return {
     get lost(){ return lost; },
-    look(img){ near(img); far(img); },
+    look(img){ near(img); far(img); drawn = ''; },
     draw(s){
-      if (lost) return;
-      const k = window.devicePixelRatio || 1, w = Math.round(WIDE * k), h = Math.round(TALL * k);
+      const k = window.devicePixelRatio || 1, key = k + JSON.stringify(s); if (lost || key === drawn) return; drawn = key;     // the voice alone moves only the dots
+      const w = Math.round(WIDE * k), h = Math.round(TALL * k);
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
       gl.uniform4f(U.box, s.x, s.y, s.w, s.h); gl.uniform1f(U.rad, 32); gl.uniform1f(U.dark, s.dark); gl.uniform1f(U.show, s.show);
       gl.uniform1f(U.busy, s.busy); gl.uniform1f(U.head, s.head); gl.uniform1f(U.px, 1 / k); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -355,7 +358,7 @@ function step(t){
   glass.style.width = w + 'px'; glass.style.height = now.h + 'px'; glass.style.left = left + 'px'; glass.style.opacity = now.show;
   glass.style.borderRadius = '32px';
   $('#inner').style.opacity = Math.max(0, (w / FULL - .6) / .4);
-  if (calm.matches) head = .06; else if (now.busy > 0) { head = (head + dt / 3.2) % 1; moving = true; }
+  if (calm.matches) head = .06; else if (now.busy > 0 && now.show > 0) { head = (head + dt / 3.2) % 1; moving = true; }
   if (lens) lens.draw({x: left, y: TOP, w, h: now.h, show: now.show, dark: now.dark, busy: now.busy * (calm.matches ? .7 : 1), head});
   if (B.contains('listening') && meter.isConnected) {
     beat += dt; heard += (loud - heard) * (loud > heard ? .38 : .1); loud *= .9;
@@ -391,7 +394,7 @@ function shut(){
   if (B.contains('typing') || B.contains('sheet-open') || state !== 'idle') return;
   if (glass.matches(':hover') && Date.now() - hold < 15000 && hold) { closing = setTimeout(shut, 700); return; }     // he is still reading
   open = false; opening++; goal.show = 0; goal.w = FULL * .86; goal.busy = 0; wake();
-  setTimeout(() => { if (!open && !B.contains('sheet-open')) { setShape('off', 0); clear(); hold = 0; } }, calm.matches ? 0 : 300);
+  setTimeout(() => { if (!open && !B.contains('sheet-open')) { setShape('off', 0); clear(); doing = ''; hold = 0; } }, calm.matches ? 0 : 300);
 }
 
 /* ---------- words: those that stay do not move, new ones come in softly ---------- */
@@ -404,11 +407,11 @@ function write_(text, as, final = true){
   const next = String(text ?? '').split(/\s+/).filter(Boolean);
   clearInterval(reading);
   if (as !== kind && !(as === 'user' && kind === 'user')) {
-    const g = document.createElement('div'); g.className = 'ghost'; g.dir = words.dir; g.append(...[...words.childNodes].filter(e => e !== meter && !(e.classList && e.classList.contains('ghost'))));
+    const g = document.createElement('div'); g.className = 'ghost ' + words.className; g.dir = words.dir; spans().forEach(e => { e.style.opacity = getComputedStyle(e).opacity; }); g.append(...[...words.childNodes].filter(e => e !== meter && !(e.classList && e.classList.contains('ghost'))));
     words.replaceChildren(); if (g.textContent.trim() && now.show > .5 && !calm.matches) { g.style.top = -view.scrollTop + 'px'; view.append(g); view.style.position = 'relative'; setTimeout(() => g.remove(), 170); }
     view.scrollTop = 0;
   }
-  const swap = kind !== as; kind = as;
+  const swap = kind !== as; kind = as; meter.className = swap && as !== 'wait' ? 'late' : '';
   words.className = as === 'wait' ? 'wait' : as === 'action' ? 'short' : '';
   words.dir = /[\u0590-\u05ff]/.test(text) || !next.length ? 'rtl' : 'ltr';
   const old = spans(); let a = 0, z = 0;
@@ -457,7 +460,7 @@ window.hud = {
     B.toggle('can-stop', busy() || s === 'speaking'); B.toggle('busy', busy()); goal.busy = busy() ? 1 : 0;
     if (busy() && was !== 'thinking' && was !== 'working') head = 0;
     if (s === 'idle') { if (!open) return; place(); if (kind === 'wait') hold = 0; closeIn(was === 'speaking' ? 3200 : 700); return; }
-    if (B.contains('typing')) endTyping(true);
+    if (s === 'listening' && B.contains('typing')) endTyping(true);          // while he works, a correction can be written in peace
     if (s === 'listening' && was !== s) { $('#sub').textContent = ''; doing = ''; if (!(convo && kind === 'sigi')) { if (kind === 'user') clear(); write_('מקשיב', 'wait'); } }
     if (busy() && (!kind || kind === 'wait')) write_('רגע', 'wait');
     if (s === 'speaking' && kind === 'wait') clear();
@@ -466,7 +469,7 @@ window.hud = {
   conversation(on){ convo = !!on; },
   hearing(text, final){
     if (!String(text ?? '').trim()) return; clearTimeout(back); hold = 0;
-    write_(text, 'user', !!final); openUp();
+    write_(text, 'user', !!final); openUp(); if (state === 'idle') closeIn(2500);
     if (!final && busy() && doing) back = setTimeout(() => { if (busy() && kind === 'user') write_(doing, 'action'); }, 4000);
   },
   say(role, text){
@@ -481,7 +484,7 @@ window.hud = {
   },
   level(v){ loud = Math.max(loud, Math.min(1, +v || 0)); if (state === 'listening') wake(); },
   forgetLast(){ clearTimeout(back); hold = 0; if (state === 'listening') { clear(); write_('מקשיב', 'wait'); } else if (busy() && doing) write_(doing, 'action'); else closeIn(0); },
-  updateAvailable(v){ newer = v; showUpdate(); if (state === 'idle' && !open) hud.toast('יש גרסה חדשה. מעדכנים בהגדרות'); },
+  updateAvailable(v){ newer = v; showUpdate(); if (state === 'idle' && !open) hud.toast('יש גרסה חדשה. אפשר לעדכן בהגדרות.'); },
   settings(){ return openSheet(false); },
   write(){ startTyping(); }
 };
@@ -491,16 +494,19 @@ let clickT = 0;
 glass.addEventListener('click', e => { if (e.target.closest('button') || B.contains('typing') || !(state === 'idle' || state === 'listening')) return; clearTimeout(clickT); clickT = setTimeout(() => tell('push_to_talk'), 240); });
 glass.addEventListener('dblclick', e => { if (!e.target.closest('button') && !B.contains('typing')) startTyping(); });
 addEventListener('contextmenu', e => { if (e.target.matches('input,textarea')) return; e.preventDefault(); if (!B.contains('sheet-open')) hud.settings(); });
+/* a link or file dropped on the box would open here, with Sigi's powers */
+for (const n of ['dragover', 'drop']) addEventListener(n, e => e.preventDefault());
 $('#stop').onclick = () => tell('stop');
 
 const cmd = $('#cmd');
+let draftT = 0;                                                 // what he wrote and didn't send waits a few minutes, no more
 function grow(){ cmd.style.height = '30px'; cmd.style.height = Math.min(120, cmd.scrollHeight) + 'px'; cmd.dir = /[\u0590-\u05ff]/.test(cmd.value) || !cmd.value ? 'rtl' : 'ltr'; cmd.style.textAlign = 'right'; $('#send').classList.toggle('ready', !!cmd.value.trim()); fit(); }
 function startTyping(){
   if (B.contains('sheet-open')) closeSheet();
-  clearTimeout(clickT); clearTimeout(closing); hold = 0; B.add('typing'); grow(); openUp(); if (open) setShape('type', need());
+  clearTimeout(clickT); clearTimeout(closing); clearTimeout(draftT); hold = 0; B.add('typing'); grow(); openUp(); if (open) setShape('type', need());
   cmd.focus(); setTimeout(() => B.contains('typing') && cmd.focus(), 90);
 }
-function endTyping(sent){ if (!B.contains('typing')) return; B.remove('typing'); if (sent) cmd.value = ''; cmd.blur(); fit(); if (state === 'idle') closeIn(sent ? 3000 : 0); }
+function endTyping(sent){ if (!B.contains('typing')) return; B.remove('typing'); if (sent) cmd.value = ''; else draftT = setTimeout(() => { cmd.value = ''; }, 3e5); cmd.blur(); fit(); if (state === 'idle') closeIn(sent ? 3000 : 0); }
 function send(){ const v = cmd.value.trim(); if (!v) return; endTyping(true); write_(v, 'user'); tell('send_text', v); }
 cmd.addEventListener('input', grow);
 cmd.addEventListener('keydown', e => { if (e.isComposing) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
@@ -523,18 +529,18 @@ async function save(n, part){
 function show(){
   $('#swap').hidden = !cfg.has_key; $('#keyHint').hidden = !cfg.has_key; $('#keyEdit').hidden = !!cfg.has_key;
   $$('[data-pick]').forEach(g => [...g.children].forEach(b => { const on = cfg[g.dataset.pick] === b.dataset.v; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }));
-  $('#modelHint').textContent = cfg.model === 'claude-sonnet-5-6' ? 'חושב יותר לפני שהוא עושה, ועולה יותר.' : 'מתחיל לעבוד הכי מהר, ועולה מעט.';
+  $('#modelHint').textContent = cfg.model === 'claude-sonnet-5-6' ? 'מבין טוב יותר, אבל איטי ויקר יותר.' : 'הכי מהיר והכי זול.';
   const cap = +cfg.daily_cap || 1, spent = +cfg.spent_today || 0;
   $('#cap').textContent = money(cap); $('#less').disabled = cap <= CAPS[0]; $('#moreCap').disabled = cap >= CAPS[CAPS.length - 1];
   $('#spentBar').style.width = Math.min(100, spent / cap * 100) + '%';
   const s = $('#spent'), b = document.createElement('bdi'); b.textContent = '$' + spent.toFixed(2);
-  s.replaceChildren(...(spent >= cap ? ['היום הוצאת ', b, '. סיגי נח עד מחר, או עד שתעלה את התקרה.'] : ['היום הוצאת ', b]));
+  s.replaceChildren(...(spent >= cap ? ['היום הוצאת ', b, '. אני נח עד מחר, או עד שתעלה את התקרה.'] : ['היום הוצאת ', b]));
   $$('[data-sw]').forEach(e => e.setAttribute('aria-checked', !!cfg[e.dataset.sw]));
   $('#wake').value = (1.2 - (+cfg.wake_threshold || .6)).toFixed(2);
   $('#hot').setAttribute('aria-checked', !!cfg.hotkey); $('#keys').classList.toggle('off', !cfg.hotkey);
   $('#keys').replaceChildren(...(cfg.hotkey || HOT).split('+').map(k => { const e = document.createElement('kbd'); e.textContent = k === 'space' ? 'רווח' : k[0].toUpperCase() + k.slice(1); return e; }));
   $('#mine').setAttribute('aria-checked', !!cfg.only_my_voice); $('#forget').hidden = !cfg.voice_enrolled;
-  if (!learning) $('#mineHint').textContent = cfg.voice_enrolled ? 'סיגי מכיר את הקול שלך.' : 'סיגי ילמד את הקול שלך ולא יגיב לאחרים.';
+  if (!learning) $('#mineHint').textContent = cfg.voice_enrolled ? 'אני מכיר את הקול שלך.' : 'אלמד את הקול שלך ולא אגיב לאחרים.';
   $('#noMic').hidden = cfg.mic_ok !== false; $('#ver').textContent = 'גרסה ' + (cfg.version || ''); showUpdate();
 }
 $$('[data-pick]').forEach(g => {
@@ -548,12 +554,12 @@ $('#less').onclick = () => save('daily_cap', {daily_cap: [...CAPS].reverse().fin
 $('#moreCap').onclick = () => save('daily_cap', {daily_cap: CAPS.find(v => v > cfg.daily_cap) || CAPS[CAPS.length - 1]});
 $('#listen').onclick = async e => {
   e.target.disabled = true; let r; try { r = await call('test_voice', cfg.voice); } catch (x) {}
-  e.target.disabled = false; if (r && r.ok === false) wrong('voice', r.error || 'הקול לא התנגן. בודקים שיש אינטרנט ורמקול.'); else row('voice').querySelector('.err').textContent = '';
+  e.target.disabled = false; if (r && r.ok === false) wrong('voice', r.error || 'לא הצלחתי להשמיע. בדוק את האינטרנט והרמקול.'); else row('voice').querySelector('.err').textContent = '';
 };
 let learning = false;
 $('#mine').onclick = async () => {
   if (learning) return; if (cfg.voice_enrolled || cfg.only_my_voice) return save('only_my_voice', {only_my_voice: !cfg.only_my_voice});
-  learning = true; row('only_my_voice').querySelector('.err').textContent = ''; $('#mineHint').textContent = 'עכשיו אומרים "היי סיגי" כמה פעמים, בקול רגיל.';
+  learning = true; row('only_my_voice').querySelector('.err').textContent = ''; $('#mineHint').textContent = 'אחרי כל צפצוף תגיד "היי סיגי", בקול רגיל.';
   let r; try { r = await call('enroll_voice'); } catch (e) {}
   learning = false;
   if (r && r.ok) { cfg.voice_enrolled = true; await save('only_my_voice', {only_my_voice: true}); } else { show(); wrong('only_my_voice', r && r.error || 'לא שמעתי מספיק טוב. נסה שוב במקום שקט.'); }
@@ -565,10 +571,10 @@ function showUpdate(){ const b = $('#update'); if (!b.disabled) b.textContent = 
 $('#update').onclick = async () => {
   const b = $('#update'); b.disabled = true; row('version').querySelector('.err').textContent = '';
   try {
-    if (newer) { b.textContent = 'מוריד את העדכון...'; const r = await call('update_now'); if (r && r.ok === false) throw r.error; b.textContent = 'מתקין, וסיגי מיד חוזר'; return; }
+    if (newer) { b.textContent = 'מוריד את העדכון...'; const r = await call('update_now'); if (r && r.ok === false) throw r.error; b.textContent = 'מתקין, אני מיד חוזר'; return; }
     b.textContent = 'בודק...'; const r = await call('check_update') || {}; if (r.ok === false) throw r.error;
     newer = r.available ? r.latest : ''; if (!newer) told('version', 'זו הגרסה הכי חדשה');
-  } catch (e) { wrong('version', typeof e === 'string' && e || 'העדכון לא הצליח. בודקים שיש אינטרנט ומנסים שוב.'); }
+  } catch (e) { wrong('version', typeof e === 'string' && e || 'העדכון לא הצליח. בדוק את האינטרנט ונסה שוב.'); }
   b.disabled = false; showUpdate();
 };
 
@@ -576,11 +582,11 @@ $('#update').onclick = async () => {
 async function tryKey(input, bad){
   const key = input.value.trim(); input.classList.remove('wrong');
   const no = t => { input.classList.add('wrong'); bad(t); return false; };
-  if (!key) return no('קודם מדביקים כאן את המפתח.');
-  if (!/^sk-ant-\S{8,}$/.test(key)) return no('זה לא מפתח של Claude. מפתח נכון מתחיל ב־sk-ant-');
+  if (!key) return no('קודם הדבק כאן את המפתח.');
+  if (!/^sk-ant-\S{8,}$/.test(key)) return no('זה לא מפתח של Claude. מפתח נכון מתחיל ככה: \u2066sk-ant-\u2069');
   input.disabled = true; let r; try { r = await call('save_settings', {anthropic_api_key: key}); } catch (e) { r = null; }
   input.disabled = false;
-  if (!r || !r.ok) { input.focus(); input.select(); return no(r && r.error || 'Claude לא קיבל את המפתח. מעתיקים אותו שוב מהאתר ומדביקים כאן.'); }
+  if (!r || !r.ok) { input.focus(); input.select(); return no(r && r.error || 'Claude לא קיבל את המפתח. העתק אותו שוב מהאתר והדבק כאן.'); }
   input.value = ''; cfg.has_key = true; return true;
 }
 async function newKey(){ if ($('#key').disabled) return; const t = row('key').querySelector('.told'); clearTimeout(t.t); row('key').querySelector('.err').textContent = ''; t.textContent = 'בודק...'; t.classList.add('on'); if (await tryKey($('#key'), x => wrong('key', x))) { show(); told('key', 'המפתח עובד ונשמר'); } }
@@ -592,7 +598,7 @@ async function begin(){
   const b = $('#start'); if (b.disabled) return; b.disabled = true; b.textContent = 'בודק את המפתח...'; $('#firstErr').textContent = '';
   const ok = await tryKey($('#firstKey'), t => $('#firstErr').textContent = t); b.disabled = false; b.textContent = 'להתחיל';
   if (!ok) return;
-  $('#ask').hidden = true; $('#done').hidden = false; $('#doneHow').textContent = cfg.mic_ok === false ? 'אין מיקרופון מחובר. עד שיהיה, כותבים לי: לחיצה ימנית על הסמל שלי ליד השעון.' : 'עכשיו אומרים "היי סיגי, תפתח לי את YouTube" ורואים מה קורה.';
+  $('#ask').hidden = true; $('#done').hidden = false; $('#doneHow').textContent = cfg.mic_ok === false ? 'לא מוצא מיקרופון. בינתיים אפשר לכתוב לי: לחיצה ימנית על הסמל שלי ליד השעון.' : 'עכשיו תגיד "היי סיגי, תפתח לי את YouTube" ותראה מה קורה.';
   $('#done .btn').focus();
 }
 $('#start').onclick = begin; $('#firstKey').onkeydown = e => { if (e.key === 'Enter') begin(); }; $('#firstKey').onpaste = () => setTimeout(begin);
@@ -618,6 +624,7 @@ async function boot(){
 }
 addEventListener('pywebviewready', boot);
 if (api() && typeof api().ui_ready === 'function') boot();
+addEventListener('resize', wake);                               // another scaling needs a new drawing
 wake();
 </script>
 </body>

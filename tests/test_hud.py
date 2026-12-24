@@ -217,3 +217,21 @@ def test_calm_motion(make):
     g.evaluate("hud.setState('thinking')")
     g.wait_for_timeout(300)
     assert g.evaluate("frame") == 0 and g.evaluate("glass.style.width") == "620px"
+
+
+def test_writing_a_correction_while_he_works(make):
+    g = make()
+    g.evaluate("hud.setState('working');hud.write()")
+    g.wait_for_timeout(150)
+    g.keyboard.type("לא, הטאב ")
+    g.evaluate("hud.setState('working');hud.action('לוחץ')")
+    g.keyboard.type("השני")
+    g.keyboard.press("Enter")
+    assert ["send_text", "לא, הטאב השני"] in g.evaluate("LOG")
+
+
+def test_late_words_do_not_keep_the_box_open(make):
+    g = make()
+    g.evaluate("hud.setState('working');hud.setState('idle');hud.hearing('לא, השני',true)")
+    g.wait_for_timeout(3300)
+    assert shapes(g)[-1][1] == "off"

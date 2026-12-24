@@ -36,15 +36,23 @@ class U32:
     def __init__(self):
         self.front, self.style, self.pos, self.affinity, self.region = WORD, 0x40000, None, 1, "none"
         self.moves, self.fronts, self.alpha, self.shown = [], [], None, 1
+        self.locked, self.joined, self.hung = False, None, None
 
     def GetForegroundWindow(self): return self.front
     def GetShellWindow(self): return 99
     def GetWindowTextLengthW(self, h): return 0 if h == MENU else 5
     def IsWindow(self, h): return h in (OURS, WORD, OTHER)
     def GetWindowThreadProcessId(self, h, p): return h
-    def AttachThreadInput(self, *a): return 1
+    def IsHungAppWindow(self, h): return h == self.hung
+
+    def AttachThreadInput(self, me, other, on):
+        assert me == threading.get_native_id() and other != me
+        self.joined = other if on else None
+        return 1
 
     def SetForegroundWindow(self, h):
+        if self.locked and not self.joined:
+            return
         self.fronts.append(h)
         self.front = h
 
@@ -166,6 +174,15 @@ def test_typing_takes_the_keyboard_once_and_gives_it_back(box):
     assert box.fake.fronts[-1] == OTHER and box.fake.style & mod.NOACTIVATE
 
 
+def test_keyboard_when_windows_refuses(box):
+    box.fake.locked, box.fake.hung = True, WORD
+    box._take_keyboard(OURS)
+    assert box.fake.front == WORD                      # never tied to a hung window
+    box.fake.hung = None
+    box._take_keyboard(OURS)
+    assert box.fake.front == OURS and box.fake.joined is None
+
+
 def test_prev_ignores_menus_and_ourselves(box):
     for h in (WORD, MENU, OURS):
         box.fake.front = h
@@ -239,3 +256,17 @@ def test_other_systems_and_create(monkeypatch):
     assert ui.shape_now == "strip"
     ui.start(print)
     assert seen["func"] is print
+
+
+def test_box_makes_way_for_marks_at_the_top(monkeypatch):
+    u, shaped = mod.UI(), []
+    monkeypatch.setattr(u, "shape", lambda mode, h: shaped.append((mode, h, u._low)))
+    u.shape_now, u._area, u._height = "strip", (0, 0, 1920, 1040, 1.0), 90
+    tab, corner = {"x": 900, "y": 10, "w": 120, "h": 30}, {"x": 20, "y": 10, "w": 40, "h": 30}
+    u.make_way([corner])
+    assert not shaped
+    u.make_way([corner, tab])
+    u.make_way([tab])
+    u.make_way([corner])
+    assert shaped == [("strip", 90, True), ("strip", 90, False)]
+    assert mod.UI.place("strip", 100, (0, 0, 1920, 1040, 1.0), True) == (600, 864, 720, 100)

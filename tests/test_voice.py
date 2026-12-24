@@ -161,6 +161,9 @@ def test_short_answers_come_from_memory(rig):
     assert (first.pcm == 5000).sum() == (second.pcm == 5000).sum() > 0
     assert rig.s.preview("he-IL-HilaNeural")
     assert len(rig.service.asked) == 2
+    assert rig.s._tidy.is_alive() and rig.s._tidy.interval == 300
+    rig.s._tidy.function()                              # 5 quiet minutes later
+    assert not rig.s._cache
 
 
 def test_offline_is_silent_and_does_not_wait_again(rig):

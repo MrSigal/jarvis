@@ -16,83 +16,56 @@ from pathlib import Path
 from sigi.core import OS, log, no_window
 
 # ---------------------------------------------------------------- what Sigi knows by name
-# key: (Hebrew names, names in the Start menu, direct launch, process names, web address)
+# English key: (Hebrew names, other names in the Start menu, direct launch, other process names, web address).
+# Only what people ask for all the time: the brain finds everything else by its real name.
 KNOWN = {
-    "chrome": ("כרום|גוגל כרום", "google chrome|chrome", "chrome.exe", "chrome", ""),
-    "edge": ("אדג'|אדג|מיקרוסופט אדג'", "microsoft edge|edge", "msedge.exe", "msedge", ""),
-    "firefox": ("פיירפוקס|פיירפוקז", "firefox", "firefox.exe", "firefox", ""),
-    "notepad": ("פנקס רשימות|פנקס הרשימות|נוטפד", "notepad", "notepad.exe", "notepad", ""),
-    "calculator": ("מחשבון", "calculator|calc", "calc.exe", "calculator|calculatorapp", ""),
-    "explorer": ("סייר קבצים|סייר הקבצים", "file explorer|explorer|files", "explorer.exe", "explorer", ""),
-    "paint": ("צייר|פיינט", "paint", "mspaint.exe", "mspaint", ""),
-    "word": ("וורד", "word|microsoft word", "winword.exe", "winword", ""),
-    "excel": ("אקסל", "excel|microsoft excel", "excel.exe", "excel", ""),
-    "powerpoint": ("פאוורפוינט|פאואר פוינט", "powerpoint|microsoft powerpoint", "powerpnt.exe", "powerpnt", ""),
-    "outlook": ("אאוטלוק|אווטלוק", "outlook|outlook (classic)", "outlook.exe", "outlook|olk", ""),
-    "vs code": ("וי אס קוד|ויז'ואל סטודיו קוד", "visual studio code|vs code|vscode", "", "code", ""),
-    "settings": ("הגדרות|הגדרות המחשב|הגדרות ווינדוס", "settings", "ms-settings:", "systemsettings", ""),
-    "task manager": ("מנהל המשימות|מנהל משימות", "task manager", "taskmgr.exe", "taskmgr", ""),
-    "cmd": ("שורת הפקודה|סי אם די", "command prompt|cmd", "cmd.exe", "cmd", ""),
-    "terminal": ("טרמינל", "terminal|windows terminal", "wt.exe", "windowsterminal", ""),
-    "powershell": ("פאוורשל", "powershell|windows powershell", "powershell.exe", "powershell", ""),
-    "camera": ("מצלמה", "camera", "microsoft.windows.camera:", "windowscamera", ""),
-    "store": ("חנות|חנות מיקרוסופט", "microsoft store|store", "ms-windows-store:", "winstore.app", ""),
-    "photos": ("תמונות", "photos", "ms-photos:", "photos|microsoft.photos", ""),
-    "clock": ("שעון", "clock", "ms-clock:", "time", ""),
-    "downloads": ("הורדות|תיקיית ההורדות|תיקיית הורדות", "downloads", "shell:Downloads", "", ""),
-    "documents": ("מסמכים|תיקיית המסמכים|תיקיית מסמכים", "documents", "shell:Personal", "", ""),
-    "pictures": ("תיקיית התמונות|תיקיית תמונות", "pictures", "shell:My Pictures", "", ""),
-    "recycle bin": ("סל המחזור|סל מחזור", "recycle bin", "shell:RecycleBinFolder", "", ""),
-    "spotify": ("ספוטיפיי", "spotify", "", "spotify", "https://open.spotify.com"),
-    "whatsapp": ("וואטסאפ|ווטסאפ|וואצאפ|ווצאפ", "whatsapp", "", "whatsapp|whatsapp.root", "https://web.whatsapp.com"),
-    "telegram": ("טלגרם", "telegram|telegram desktop", "", "telegram", "https://web.telegram.org"),
-    "discord": ("דיסקורד", "discord", "", "discord", "https://discord.com/app"),
-    "zoom": ("זום", "zoom|zoom workplace", "", "zoom", "https://app.zoom.us/wc/home"),
-    "teams": ("טימס", "microsoft teams|teams", "", "ms-teams|teams", "https://teams.microsoft.com"),
-    "netflix": ("נטפליקס", "netflix", "", "netflix", "https://www.netflix.com"),
-    "claude": ("קלוד", "claude", "", "claude", "https://claude.ai"),
-    "chatgpt": ("צ'אט ג'יפיטי|צ'אט ג'י פי טי|ג'י פי טי", "chatgpt", "", "chatgpt", "https://chatgpt.com"),
-    "steam": ("סטים", "steam", "", "steam|steamwebhelper", ""),
-    "epic": ("אפיק|אפיק גיימס", "epic games launcher|epic games|epic", "", "epicgameslauncher", ""),
-    "xbox": ("אקס בוקס", "xbox", "", "xboxpcapp", ""),
-    "battle.net": ("באטל נט", "battle.net", "", "battle.net", ""),
-    "ubisoft": ("יוביסופט", "ubisoft connect|ubisoft", "", "upc|ubisoftconnect", ""),
-    "riot": ("ריוט", "riot client|riot", "", "riotclientux|riot client", ""),
-    "roblox": ("רובלוקס", "roblox player|roblox", "", "robloxplayerbeta", ""),
-    "minecraft": ("מיינקראפט", "minecraft launcher|minecraft", "", "minecraft|minecraftlauncher", ""),
-    "fortnite": ("פורטנייט", "fortnite", "", "fortniteclient-win64-shipping", ""),
-    "valorant": ("ולורנט|וולורנט", "valorant", "", "valorant-win64-shipping|valorant", ""),
-    "rocket league": ("רוקט ליג", "rocket league", "", "rocketleague", ""),
-    "ea sports fc": ("פיפא|פיפה|אף סי", "ea sports fc|fifa", "", "fc24|fc25|fc26|fc27", ""),
-    "call of duty": ("קול אוף דיוטי|וורזון", "call of duty", "", "cod", ""),
-    "gta": ("גי טי איי|ג'י טי איי", "grand theft auto v|grand theft auto|gta", "", "gta5|gta5_enhanced", ""),
-    "apex legends": ("אייפקס|אייפקס לג'נדס", "apex legends", "", "r5apex|r5apex_dx12", ""),
-    "counter-strike": ("קאונטר סטרייק|סי אס", "counter-strike 2|counter-strike", "", "cs2|csgo", ""),
-    "league of legends": ("ליג אוף לג'נדס", "league of legends", "", "leagueclientux|league of legends", ""),
-    "forza": ("פורזה", "forza horizon 5|forza", "", "forzahorizon5", ""),
-    "overwatch": ("אובר וואץ'|אוברווטש|אוברוואטש", "overwatch", "", "overwatch", ""),
-    # sites
-    "youtube": ("יוטיוב", "youtube", "", "", "https://www.youtube.com"),
-    "google": ("גוגל", "google", "", "", "https://www.google.com"),
-    "gmail": ("ג'ימייל|גימייל", "gmail", "", "", "https://mail.google.com"),
-    "facebook": ("פייסבוק", "facebook", "", "", "https://www.facebook.com"),
-    "instagram": ("אינסטגרם|אינסטה", "instagram", "", "", "https://www.instagram.com"),
-    "tiktok": ("טיקטוק", "tiktok", "", "", "https://www.tiktok.com"),
-    "wikipedia": ("ויקיפדיה", "wikipedia|ויקיפדיה", "", "", "https://he.wikipedia.org"),
-    "ynet": ("וויינט", "ynet", "", "", "https://www.ynet.co.il"),
-    "walla": ("וואלה", "walla", "", "", "https://www.walla.co.il"),
-    "waze": ("וייז|ווייז", "waze", "", "", "https://www.waze.com/live-map"),
-    "google maps": ("גוגל מפות|מפות|מפות גוגל", "google maps", "", "", "https://www.google.com/maps"),
-    "google drive": ("גוגל דרייב|דרייב", "google drive", "", "", "https://drive.google.com"),
-    "google translate": ("גוגל תרגום|גוגל טרנסלייט|תרגום גוגל", "google translate", "", "", "https://translate.google.com"),
-    "google calendar": ("יומן גוגל|גוגל יומן", "google calendar", "", "", "https://calendar.google.com"),
-    "google photos": ("גוגל תמונות|תמונות גוגל", "google photos", "", "", "https://photos.google.com"),
-    "google docs": ("גוגל דוקס", "google docs", "", "", "https://docs.google.com"),
+    "chrome": ("כרום|קרום|גוגל כרום", "google chrome", "chrome.exe", "", ""),
+    "edge": ("אדג'|מיקרוסופט אדג'", "microsoft edge", "msedge.exe", "msedge", ""),
+    "firefox": ("פיירפוקס", "", "firefox.exe", "", ""),
+    "notepad": ("פנקס רשימות|נוטפד", "", "notepad.exe", "", ""),
+    "calculator": ("מחשבון", "calc", "calc.exe", "calculatorapp", ""),
+    "explorer": ("סייר קבצים", "file explorer|files", "explorer.exe", "", ""),
+    "paint": ("צייר|פיינט", "", "mspaint.exe", "mspaint", ""),
+    "word": ("וורד|מיקרוסופט וורד", "microsoft word", "winword.exe", "winword", ""),
+    "excel": ("אקסל|מיקרוסופט אקסל", "microsoft excel", "excel.exe", "", ""),
+    "powerpoint": ("פאוורפוינט|פאואר פוינט", "microsoft powerpoint", "powerpnt.exe", "powerpnt", ""),
+    "outlook": ("אאוטלוק|אווטלוק", "outlook (classic)", "outlook.exe", "olk", ""),
+    "settings": ("הגדרות|הגדרות מחשב|הגדרות של מחשב|הגדרות ווינדוס", "", "ms-settings:", "systemsettings", ""),
+    "task manager": ("מנהל משימות", "", "taskmgr.exe", "taskmgr", ""),
+    "cmd": ("שורת פקודה", "command prompt", "cmd.exe", "", ""),
+    "terminal": ("טרמינל", "windows terminal", "wt.exe", "windowsterminal", ""),
+    "camera": ("מצלמה", "", "microsoft.windows.camera:", "windowscamera", ""),
+    "photos": ("תמונות", "", "ms-photos:", "microsoft.photos", ""),
+    "clock": ("שעון", "", "ms-clock:", "time", ""),
+    "downloads": ("הורדות|תיקיית הורדות|תיקייה של ההורדות", "", "shell:Downloads", "", ""),
+    "documents": ("מסמכים|תיקיית מסמכים", "", "shell:Personal", "", ""),
+    "recycle bin": ("סל מחזור", "", "shell:RecycleBinFolder", "", ""),
+    "spotify": ("ספוטיפיי", "", "", "", "open.spotify.com"),
+    "whatsapp": ("וואטסאפ|וואצאפ|ווטסאפ|ווצאפ", "", "", "whatsapp.root", "web.whatsapp.com"),
+    "telegram": ("טלגרם", "telegram desktop", "", "", "web.telegram.org"),
+    "discord": ("דיסקורד", "", "", "", "discord.com/app"),
+    "zoom": ("זום", "zoom workplace", "", "", "app.zoom.us/wc/home"),
+    "teams": ("טימס", "microsoft teams", "", "ms-teams", "teams.microsoft.com"),
+    "netflix": ("נטפליקס", "", "", "", "www.netflix.com"),
+    "claude": ("קלוד", "", "", "", "claude.ai"),
+    "chatgpt": ("צ'אט ג'יפיטי|צ'אט ג'י פי טי|צ'אט gpt", "", "", "", "chatgpt.com"),
+    "steam": ("סטים", "", "", "steamwebhelper", ""),
+    "minecraft": ("מיינקראפט", "minecraft launcher", "", "minecraftlauncher", ""),
+    "roblox": ("רובלוקס", "roblox player", "", "robloxplayerbeta", ""),
+}
+SITES = {
+    "youtube": ("יוטיוב", "www.youtube.com"), "google": ("גוגל", "www.google.com"),
+    "gmail": ("ג'ימייל|ג'מייל", "mail.google.com"), "facebook": ("פייסבוק", "www.facebook.com"),
+    "instagram": ("אינסטגרם|אינסטגראם|אינסטה", "www.instagram.com"), "tiktok": ("טיקטוק", "www.tiktok.com"),
+    "wikipedia": ("ויקיפדיה", "he.wikipedia.org"), "ynet": ("וויינט", "www.ynet.co.il"),
+    "waze": ("וייז", "www.waze.com/live-map"), "google maps": ("גוגל מפות|גוגל מפס|מפות", "www.google.com/maps"),
+    "google drive": ("גוגל דרייב|דרייב", "drive.google.com"), "google translate": ("גוגל טרנסלייט|תרגום גוגל", "translate.google.com"),
+    "google calendar": ("יומן גוגל", "calendar.google.com"),
 }
 # Words that also mean something inside another program ("close the settings"): if no such window is open, ask the brain.
-GENERIC = {"settings", "camera", "store", "photos", "clock", "terminal", "calculator", "downloads", "documents",
-           "pictures", "recycle bin", "explorer", "powerpoint", "google maps"}
-BROWSERS = {"chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "arc"}
+GENERIC = {"settings", "camera", "photos", "clock", "terminal", "calculator", "downloads", "documents", "recycle bin",
+           "explorer", "powerpoint", "google maps"}
+BROWSERS = {"chrome", "msedge", "firefox", "opera", "brave", "vivaldi"}
 PROTECTED = {"msedgewebview2", "svchost", "csrss", "winlogon", "lsass", "dwm", "system", "services", "smss", "wininit",
              "fontdrvhost", "conhost", "sihost", "ctfmon", "searchhost", "startmenuexperiencehost",
              "shellexperiencehost", "textinputhost", "lockapp", "logonui"}
@@ -107,13 +80,18 @@ def _norm(s):
     return s.replace("וו", "ו").replace("יי", "י")
 
 
-_NAMES = {_norm(n): key for key, row in KNOWN.items() for n in (key, *row[0].split("|"), *row[1].split("|")) if n}
+def _key(s):
+    """Like _norm, also without ה before a word: "סייר הקבצים" is "סייר קבצים"."""
+    return _norm(re.sub(r"(?<![\w'])ה+(?=\w)", "", s or ""))
+
+
+_NAMES = {_key(n): key for table in (KNOWN, SITES) for key, row in table.items()
+          for n in (key, *row[0].split("|"), *(row[1].split("|") if table is KNOWN else ())) if n}
 
 
 def known(name):
-    """Key in KNOWN for exactly this name (with or without a leading ה), or None."""
-    n = _norm(name)
-    return _NAMES.get(n) or (_NAMES.get(n[1:]) if n.startswith("ה") else None)
+    """Key in KNOWN or SITES for exactly this name, or None."""
+    return _NAMES.get(_key(name))
 
 
 # ---------------------------------------------------------------- matching names, also across alphabets
@@ -177,62 +155,42 @@ _index_lock = threading.Lock()
 _SKIP = re.compile(r"uninstall|unins\d|\bהסר[תה]?\b|read ?me|release notes|\bhelp\b|documentation|website", re.I)
 
 
-def _powershell(command, timeout):
+def _powershell(command, timeout, stop=None):
+    """The finished process; None when the event `stop` ended it in the middle."""
     exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     command = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command
-    return subprocess.run([str(exe), "-NoProfile", "-NonInteractive", "-Command", command], capture_output=True,
-                          stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace", timeout=timeout, creationflags=no_window())
+    p = subprocess.Popen([str(exe), "-NoProfile", "-NonInteractive", "-Command", command], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", creationflags=no_window())
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            out, err = p.communicate(timeout=0.05)
+            return subprocess.CompletedProcess(p.args, p.returncode, out, err)
+        except subprocess.TimeoutExpired:
+            stopped = stop is not None and stop.is_set()
+            if stopped or time.monotonic() >= end:
+                p.kill()
+                if stopped:
+                    return None
+                raise
 
 
 def _shortcuts():
     env = os.environ.get
     menus = [Path(env(v)) / "Microsoft/Windows/Start Menu/Programs" for v in ("APPDATA", "PROGRAMDATA") if env(v)]
-    desks = [Path.home() / "Desktop"] + ([Path(env("PUBLIC")) / "Desktop"] if env("PUBLIC") else [])
+    desks = [Path(env("PUBLIC", "")) / "Desktop"]
     try:                                                 # the real desktop, also when OneDrive moved it
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                             r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k:
-            desks.insert(0, Path(winreg.QueryValueEx(k, "Desktop")[0]))
+            desks.append(Path(winreg.QueryValueEx(k, "Desktop")[0]))
     except (ImportError, OSError):
-        pass
+        desks.append(Path.home() / "Desktop")
     out = []
     for root, pattern in [(m, "**/*") for m in menus] + [(d, "*") for d in desks]:
         try:
             out += [(p.stem, str(p)) for p in root.glob(pattern) if p.suffix.lower() in (".lnk", ".url", ".exe")]
         except OSError:
-            pass
-    return out
-
-
-def _app_paths():
-    out = []
-    try:
-        import winreg
-    except ImportError:
-        return out
-    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        try:
-            with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths") as k:
-                for i in range(winreg.QueryInfoKey(k)[0]):
-                    exe = winreg.EnumKey(k, i)
-                    if exe.lower().endswith(".exe"):
-                        out.append((exe[:-4], exe))
-        except OSError:
-            pass
-    return out
-
-
-def _epic_games(folder=None):
-    out = []
-    folder = folder or Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "Epic/EpicGamesLauncher/Data/Manifests"
-    for f in Path(folder).glob("*.item"):
-        try:
-            j = json.loads(f.read_text(encoding="utf-8", errors="replace"))
-            if j.get("AppName") and not j.get("bIsIncompleteInstall"):
-                ids = (j.get("CatalogNamespace", ""), j.get("CatalogItemId", ""), j["AppName"])
-                out.append((j.get("DisplayName") or j["AppName"], "com.epicgames.launcher://apps/"
-                            + "%3A".join(urllib.parse.quote(str(x), safe="") for x in ids) + "?action=launch&silent=true"))
-        except (OSError, ValueError, AttributeError):
             pass
     return out
 
@@ -282,7 +240,7 @@ def _refresh():
                     seen.add(n)
                     items.append((name, target))
 
-        for source in (_shortcuts, _epic_games, _steam_games, _app_paths):
+        for source in (_shortcuts, _steam_games):
             try:
                 add(source())
             except Exception:
@@ -329,7 +287,7 @@ def _find(names, least):
 
 # ---------------------------------------------------------------- open
 def _launch(target):
-    """Only ever gets something from KNOWN or from the index, never text that was heard or typed."""
+    """Only ever gets something from KNOWN or the index, or a page of Windows settings; never other text."""
     if OS != "Windows":
         raise OSError("only on Windows")
     os.startfile(target)
@@ -339,29 +297,35 @@ def open_app(name):
     name = (name or "").strip()
     if not name:
         return {"ok": False, "error": "חסר שם של תוכנה"}
+    if re.fullmatch(r"ms-settings:[a-z0-9-]*", name, re.I):
+        try:
+            _launch(name.lower())
+            return {"ok": True, "opened": name}
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
     key = known(name)
     names, url = [name], ""
+    if key in SITES:
+        return open_website(name)
     if key:
-        _, finds, run, procs, url = KNOWN[key]
-        names = finds.split("|") + KNOWN[key][0].split("|")
+        he, finds, run, _, url = KNOWN[key]
+        names = [n for n in (key, *finds.split("|"), *he.split("|")) if n]
         if run:
             try:
                 _launch(run)
                 return {"ok": True, "opened": key}
             except OSError as e:
-                log.info(f"open {key}: {e}")
-        elif url and not procs:
-            return open_website(url)
+                log.info(f"open: {type(e).__name__}")
     hit, near = _find(names, 0.9 if key else 0.7)
     if hit:
         try:
             _launch(hit[1])
             out = {"ok": True, "opened": hit[0]}
-            if hit[1].startswith(("steam:", "com.epicgames")):
+            if hit[1].startswith("steam:"):
                 out["note"] = "נפתח דרך המשגר, זה יכול לקחת דקה"
             return out
         except OSError as e:
-            log.warning(f"open {hit[0]}: {e}")
+            log.warning(f"open: {type(e).__name__}")
             return {"ok": False, "error": f"Windows לא הצליח לפתוח את {hit[0]}"}
     if url:
         return open_website(url)
@@ -375,8 +339,9 @@ def _web_address(text):
     """A safe http(s) address, or None."""
     t = (text or "").strip()
     key = known(t)
-    if key and KNOWN[key][4]:
-        return KNOWN[key][4]
+    address = SITES[key][1] if key in SITES else KNOWN[key][4] if key else ""
+    if address:
+        return "https://" + address
     if not t or re.search(r"[\s\"<>\\^`{|}\x00-\x1f]", t):
         return None
     if not re.match(r"https?://", t, re.I):
@@ -398,41 +363,14 @@ def open_website(url_or_name):
         if webbrowser.open(url):                         # the user's own default browser
             return {"ok": True, "opened": url}
     except Exception as e:
-        log.warning(f"browser: {e}")
+        log.warning(f"browser: {type(e).__name__}")
     return {"ok": False, "error": "הדפדפן לא נפתח"}
 
 
-def web_search(q):
-    q = (q or "").strip()
-    if not q:
-        return {"ok": False, "error": "חסר מה לחפש"}
-    return open_website("https://www.google.com/search?" + urllib.parse.urlencode({"q": q}))
-
-
 # ---------------------------------------------------------------- windows
-_u32 = None
-
-
 def _user32():
-    global _u32
-    if _u32 is None:
-        from ctypes import wintypes as w
-        u = ctypes.WinDLL("user32", use_last_error=True)
-        for f, res, args in (
-                ("GetForegroundWindow", w.HWND, []), ("SetForegroundWindow", w.BOOL, [w.HWND]),
-                ("IsWindow", w.BOOL, [w.HWND]), ("IsWindowVisible", w.BOOL, [w.HWND]),
-                ("IsWindowEnabled", w.BOOL, [w.HWND]), ("IsIconic", w.BOOL, [w.HWND]),
-                ("GetWindow", w.HWND, [w.HWND, w.UINT]), ("GetAncestor", w.HWND, [w.HWND, w.UINT]),
-                ("GetClassNameW", ctypes.c_int, [w.HWND, w.LPWSTR, ctypes.c_int]),
-                ("InternalGetWindowText", ctypes.c_int, [w.HWND, w.LPWSTR, ctypes.c_int]),
-                ("GetWindowThreadProcessId", w.DWORD, [w.HWND, ctypes.POINTER(w.DWORD)]),
-                ("PostMessageW", w.BOOL, [w.HWND, w.UINT, w.WPARAM, w.LPARAM]),
-                ("ShowWindowAsync", w.BOOL, [w.HWND, ctypes.c_int]),
-                ("keybd_event", None, [w.BYTE, w.BYTE, w.DWORD, ctypes.c_size_t]), ("LockWorkStation", w.BOOL, [])):
-            fn = getattr(u, f)
-            fn.restype, fn.argtypes = res, args
-        _u32 = u
-    return _u32
+    from sigi.ui import ui
+    return ui.u32()
 
 
 def _describe(hwnd):
@@ -507,6 +445,7 @@ def _focus(hwnd):
         return True
     if u.IsIconic(hwnd):
         u.ShowWindowAsync(hwnd, 9)
+    _keys(0xE8)                                          # an unused key: Windows lets only who gave the last input do this
     u.SetForegroundWindow(hwnd)
     end = time.monotonic() + 0.5
     while time.monotonic() < end:
@@ -540,7 +479,7 @@ def _close_windows(wins, timeout=1.5):
         if u.PostMessageW(win["hwnd"], 0x0010, 0, 0):    # WM_CLOSE
             sent.append(win["hwnd"])
     if not sent:
-        return {"ok": False, "error": "Windows לא נתן לסגור, כנראה התוכנה רצה כמנהל"}
+        return {"ok": False, "error": "Windows לא נותן לי לסגור תוכנה שפתוחה כמנהל, אפשר לסגור אותה ביד"}
     end = time.monotonic() + timeout
     while True:
         left = [h for h in sent if u.IsWindow(h) and u.IsWindowVisible(h)]
@@ -572,9 +511,9 @@ def close_app(name):
     if OS != "Windows":
         return dict(_NOT_WINDOWS)
     key = known(name) or known(re.sub(r"\.exe$", "", name, flags=re.I))
-    row = KNOWN.get(key, ("", "", "", "", ""))
-    procs = {p for p in row[3].split("|") if p}
-    names = [n for n in (row[0] + "|" + row[1]).split("|") if n] if key else [name]
+    row = KNOWN.get(key) or (SITES[key][0], "", "", "", "") if key else ("",) * 5
+    procs = {p for p in (key, *row[3].split("|")) if p}
+    names = [n for n in (key, *row[0].split("|"), *row[1].split("|")) if n] if key else [name]
     wins = [w for w in _windows() if _closable(w)]
     hits = [w for w in wins if w["exe"] in procs]
     if not hits:                                         # by what the program or its window is called
@@ -589,16 +528,16 @@ def close_app(name):
             hits = [w for s, w in rated if s == top and w["exe"] == exe]
     if hits:
         return _close_windows(hits)
-    wanted = {_norm(n) for n in names}                   # a site: only its tab, never the whole browser
+    wanted = {_key(n) for n in names}                   # a site: only its tab, never the whole browser
     for w in wins:
-        if w["exe"] in BROWSERS and any(_norm(s) in wanted for s in _segments(w["title"])):
+        if w["exe"] in BROWSERS and any(_key(s) in wanted for s in _segments(w["title"])):
             return _close_tab(w)
     return {"ok": False, "not_open": True, "error": f"{name} לא פתוח כרגע"}
 
 
 def window(action):
-    """minimize, maximize, restore, show_desktop, switch, snap_left, snap_right, close_window, close_tab, close_this"""
-    if action not in ("minimize", "maximize", "restore", "show_desktop", "switch", "snap_left", "snap_right",
+    """minimize, maximize, show_desktop, switch, snap_left, snap_right, close_window, close_tab, close_this"""
+    if action not in ("minimize", "maximize", "show_desktop", "switch", "snap_left", "snap_right",
                       "close_window", "close_tab", "close_this"):
         return {"ok": False, "error": "פעולה לא מוכרת"}
     if OS != "Windows":
@@ -613,8 +552,8 @@ def window(action):
         return {"ok": True}
     if win is None or not _closable(win):
         return {"ok": False, "error": "אין כאן חלון פתוח"}
-    if action in ("minimize", "maximize", "restore"):
-        ok = _user32().ShowWindowAsync(win["hwnd"], {"minimize": 6, "maximize": 3, "restore": 9}[action])
+    if action in ("minimize", "maximize"):
+        ok = _user32().ShowWindowAsync(win["hwnd"], 6 if action == "minimize" else 3)
         return {"ok": True} if ok else {"ok": False, "error": "Windows לא נתן לשנות את החלון"}
     if action.startswith("snap_"):
         if not _focus(win["hwnd"]):
@@ -712,8 +651,8 @@ def volume(action, level=None):
 
 
 def media(action):
-    """play_pause, next, previous, stop"""
-    vk = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}.get(action)
+    """play_pause, next, previous"""
+    vk = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1}.get(action)
     if not vk:
         return {"ok": False, "error": "פעולה לא מוכרת"}
     if OS != "Windows":
@@ -724,7 +663,7 @@ def media(action):
 
 # ---------------------------------------------------------------- power and PowerShell (the brain asks for consent first)
 def power(action):
-    args = {"restart": ["/r", "/t", "10"], "shutdown": ["/s", "/t", "10"], "cancel": ["/a"], "sign_out": ["/l"]}
+    args = {"restart": ["/r", "/t", "10"], "shutdown": ["/s", "/t", "10"], "sign_out": ["/l"]}
     if action not in args and action not in ("lock", "sleep"):
         return {"ok": False, "error": "פעולה לא מוכרת"}
     if OS != "Windows":
@@ -733,11 +672,14 @@ def power(action):
         if action == "lock":
             return {"ok": bool(_user32().LockWorkStation())}
         if action == "sleep":                            # returns only when the computer wakes up
-            sleep = ctypes.WinDLL("powrprof").SetSuspendState
-            threading.Thread(target=sleep, args=(0, 0, 0), daemon=True).start()
+            def sleep():
+                if not ctypes.WinDLL("powrprof").SetSuspendState(0, 0, 0):      # laptops with Modern Standby: screen off is sleep
+                    _user32().PostMessageW(0xFFFF, 0x0112, 0xF170, 2)
+            threading.Thread(target=sleep, daemon=True).start()
             return {"ok": True, "action": action}
         exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/shutdown.exe"
-        r = subprocess.run([str(exe), *args[action]], capture_output=True, timeout=10, creationflags=no_window())
+        r = subprocess.run([str(exe), *args[action]], stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+                           creationflags=no_window())
         return {"ok": True, "action": action} if r.returncode == 0 else {"ok": False, "error": "Windows סירב"}
     except (OSError, subprocess.SubprocessError) as e:
         return {"ok": False, "error": str(e)}
@@ -746,8 +688,11 @@ def power(action):
 def run_powershell(cmd):
     if OS != "Windows":
         return dict(_NOT_WINDOWS)
+    from sigi.screen import STOP
     try:
-        r = _powershell(cmd, 60)
+        r = _powershell(cmd, 60, STOP)
+        if r is None:
+            return {"ok": False, "error": "נעצר"}
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "הפקודה לא הסתיימה תוך דקה ונעצרה"}
     except OSError as e:
@@ -757,115 +702,105 @@ def run_powershell(cmd):
 
 
 # ---------------------------------------------------------------- instant commands
-_WAKE = r"(?:(?:היי|הי|אוקיי|אוקי) )?סיגי"
-_BEFORE = re.compile(rf"(?:{_WAKE}|בבקשה|טוב|אוקיי|אוקי|יאללה|יאלה|נו|אז|עכשיו|רגע|תודה) ")
+_BEFORE = re.compile(r"(?:(?:(?:היי|הי|אוקיי|אוקי) )?סיגי|טוב|אוקיי|אוקי|יאללה|יאלה|נו|אז|בבקשה|תודה|עכשיו|רגע) ")
 _ASK = re.compile(r"(?:(?:האם )?(?:את |אתה )?(?:תוכלי?|יכולה?)|אפשר|אני (?:רוצה|צריכה?|מבקשת?)|"
-                  r"(?:תעש[הי]|עש[הי]) לי טובה(?: ו)?|אכפת לך|בא לך)(?= |$) ?(?:בבקשה )?(?:לי )?")
-_AFTER = re.compile(r" (?:בבקשה|עכשיו|רגע|תודה|תודה רבה|מהר|אם אפשר|אם אתה יכול|אם את יכולה|בשבילי|סיגי)$")
-_INFINITIVE = re.compile(r"ל(?:פתוח|סגור|הפעיל|הריץ|הגביר|הנמיך|החליש|הגדיל|מזער|השתיק|עצור|הפסיק|המשיך|העביר|דלג|היכנס)\b")
+                  r"(?:תעש[הי]|עש[הי]) לי טובה|אכפת לך|בא לך) (?:בבקשה )?(?:לי )?(?:[שו](?=[לת]))?")
+_AFTER = re.compile(r" (?:תודה רבה|אם אפשר|אם (?:אתה|את) יכולה?|בשבילי|סיגי)$")
+_FILL = re.compile(r"(?<!\S)(?:בבקשה|תודה|עכשיו|רגע|מהר|כבר|לי|לנו|גם|שוב|את|ה)(?!\S)")
 
 
 def _clean(text):
     """The bare command: no call, no politeness, plain quotes. None when it is only a question about doing it."""
-    s = re.sub(r"[\u0591-\u05bd\u05bf-\u05c7\u200b-\u200f\u202a-\u202e\u2066-\u2069]", "", text or "")
-    s = re.sub(r"[׳’‘`´]", "'", s)
-    s = re.sub(r"[־–—-]", " ", s)
+    s = re.sub(r"[\u0591-\u05bd\u05bf-\u05c7\u200b-\u200f\u202a-\u202e\u2066-\u2069]", "", text or "").lower()
+    s = re.sub(r"[־–—-]", " ", re.sub(r"[׳’‘`´]", "'", s))
     question = s.rstrip().endswith("?")
-    s = re.sub(r"[,.!?:;\"״“”]+(?=\s|$)|(?<=\s)[\"״“”]|^[\"״“”]", " ", s)
-    s = re.sub(r"\s+", " ", s).strip().lower()
-    asked = False
+    s = re.sub(r"[,.!?:;\"״“”]+(?=\s|$)|(?<!\S)[\"״“”]", " ", s)
+    s, asked = " ".join(s.split()), False
     while True:
-        m = _BEFORE.match(s) or (not asked and _ASK.match(s))
-        if m and m.end():
-            asked = asked or bool(_ASK.fullmatch(m[0]))
-            s = s[m.end():].strip()
-            continue
-        t = _AFTER.sub("", s)
-        if t == s:
+        if m := _BEFORE.match(s):
+            s = s[m.end():]
+        elif not asked and (m := _ASK.match(s)):
+            s, asked = s[m.end():], True
+        elif (t := _AFTER.sub("", s)) != s:
+            s = t
+        else:
             break
-        s = t
-    if asked:
-        s = re.sub(r"^ש(?=ת)", "", s)
-    if question and not asked and _INFINITIVE.match(s):
+    if question and not asked and s.startswith("ל"):
         return None
-    return s
+    return " ".join(_FILL.sub(" ", s).split())
 
 
-_FILL = r"(?: (?:לי|לנו|בבקשה|רגע|עכשיו|גם|שוב|מהר|כבר))*(?: את)?"
-_OPEN = r"(?:ת?פתחי?|תפתחו|פתחו|לפתוח)"
-_RUN = r"(?:הפעל|הפעילי|תפעילי?|להפעיל|הר[ץצ]|הריצי|תרי[ץצ]י?|להריץ)"
-_CLOSE = r"(?:ת?סגור|ת?סגרי|סיגרי|תסגרו|סגרו|לסגור)"
-_ENTER = r"(?:תי?כנסי?|היכנסי?|להיכנס)(?: לי| רגע| בבקשה)*(?: ל| אל )"
-_KIND = r"(?:ה?אתר של |ה?אתר |ה?תוכנה (?:של )?|תוכנת (?:ה)?|ה?אפליקציה (?:של )?|אפליקציי?ת (?:ה)?|ה?משחק )?"
-_OPEN_RX = re.compile(rf"(?:{_OPEN}{_FILL} |(?P<run>{_RUN}){_FILL} |{_ENTER}){_KIND}(?P<what>.+)")
-_CLOSE_RX = re.compile(rf"{_CLOSE}{_FILL} {_KIND}(?P<what>.+)")
-
-_LOUDER = r"(?:הגבר|הגבירי|תגבירי?|להגביר)"
-_LOWER = r"(?:הנמך|הנמיכי|תנמי[ךכ]י?|להנמיך|החלש|החלישי|תחלישי?|להחליש)"
-_SOUND = r"ה?(?:ווליום|עוצמה|עוצמת הקול|עוצמת השמע|קול|סאונד)"
-_PLAYING = r"ה?(?:מוזיקה|שיר|סרטון|סרט|וידאו|נגינה|סדרה|פרק|פודקאסט)"
-_SIZE = r"(?: (?P<size>עוד קצת|קצת|טיפה|מעט|עוד|הרבה|ממש))?"
-_SIZE2 = r"(?: (?P<size2>עוד קצת|קצת|טיפה|מעט|עוד|הרבה|מאוד|ממש))?"
-_NUM = r"(?P<n>\d{1,3}|עשר|עשרים|שלושים|ארבעים|חמישים|שישים|שבעים|שמונים|תשעים|מאה|חצי|ה?מקסימום)(?: ?%| ?אחוז(?:ים)?)?"
-_NUMBERS = {"עשר": 10, "עשרים": 20, "שלושים": 30, "ארבעים": 40, "חמישים": 50, "חצי": 50, "שישים": 60, "שבעים": 70,
-            "שמונים": 80, "תשעים": 90, "מאה": 100, "מקסימום": 100, "המקסימום": 100}
-_MUSIC = rf"(?: (?:{_SOUND}|ה?מוזיקה|ה?שיר))?"
-_THIS = r"(?: ה?(?:זה|זאת|זו|נוכחית?|פתוחה?))?"
+def _hifil(short, long):
+    """Imperative, future and infinitive, male and female. Never the past: "הגביר" is something he tells about."""
+    return rf"ה{short}|ת{long}[יו]?|ה{long}י|לה{long}"
 
 
-def _number(m):
-    n = _NUMBERS.get(m["n"])
-    return int(m["n"]) if n is None else n
+# the first word of a command, with double vav and yod written once
+_VERBS = {v: re.compile(rx) for v, rx in {
+    "OPEN": r"ת?פתח[יו]?|לפתוח", "ENTER": r"תי?כנס[יו]?|היכנס[יו]?|לה?יכנס",
+    "RUN": _hifil("פעל", "פעיל") + "|" + _hifil("ר[ץצ]", "רי[ץצ]"),
+    "CLOSE": r"ת?סגור|ת?סי?גר[יו]|לסגור",
+    "UP": _hifil("גבר", "גביר"), "DOWN": _hifil("נמך", "נמי[ךכ]") + "|" + _hifil("חלש", "חליש"),
+    "RAISE": r"העלה|העלי|תעל[היו]|להעלות", "DROP": _hifil("ורד", "וריד") + "|תוריד[יו]?",
+    "PUT": r"ת?שי[םמ][יו]?|לשים|ת?קבע[יו]?", "MUTE": _hifil("שתק", "שתיק") + "|mute|מיוט",
+    "UNDO": r"ת?בטל[יו]?|לבטל|" + _hifil("חזר", "חזיר"),
+    "STOP": r"ת?עצור|ת?עצר[יו]|לעצור|ת?כב[היו]|" + _hifil("פסק", "פסיק"),
+    "GO": _hifil("משך", "משי[ךכ]"),
+    "MOVE": r"ת?עבור|ת?עבר[יו]|לעבור|ת?חזור|ת?חזר[יו]|לחזור|" + _hifil("עבר", "עביר"),
+    "SWAP": _hifil("חלף", "חלי[ףפ]"), "SKIP": r"ת?דלג[יו]?|לדלג",
+    "SHOW": r"תרא[היו]|הרא[הי]|" + _hifil("צג", "ציג"), "MIN": r"ת?מזער[יו]?|למזער",
+    "MAX": _hifil("גדל", "גדיל") + r"|ת?מקס[םמ][יו]?", "DO": r"ת?עש[היו]|לעשות",
+}.items()}
+
+_NUMBERS = {"אפס": 0, "עשר": 10, "עשרים": 20, "שלושים": 30, "ארבעים": 40, "חמישים": 50, "חצי": 50, "שישים": 60, "שבעים": 70,
+            "שמונים": 80, "תשעים": 90, "מאה": 100, "מקסימום": 100, "סוף": 100}
+_N = rf"(?P<n>\d{{1,3}}|{'|'.join(_NUMBERS)})(?: ?%| ?אחוז(?:ים)?)?"
+_TO = r"(?:ל ?|על |עד )"
+_VOL = r"(?:וליום|volume|עוצמה|עוצמת קול|קול|סאונד)"
+_MUSIC = rf"(?: {_VOL}| מוזיקה| שיר)?"
+_SIZES = {"קצת": 5, "טיפה": 5, "מעט": 5, "רבה": 25, "מאוד": 25, "ממש": 25, "עוד": 10}
+_SIZE = re.compile(rf" (?:{'|'.join(_SIZES)})(?!\S)")
+_PLAYING = r"(?:מוזיקה|שיר|סרטון|סרט|וידאו|נגינה|סדרה|פרק|פודקאסט)"
+_THIS = r"(?: (?:זה|זאת|זו|נוכחית?|פתוחה?))?"
 
 
-def _amount(m):
-    size = m.groupdict().get("size") or m.groupdict().get("size2") or ""
-    return 5 if any(w in size for w in ("קצת", "טיפה", "מעט")) else 25 if size in ("הרבה", "מאוד", "ממש") else 10
+def _by(way):
+    """By how much: a number, or a word such as "a little"."""
+    return lambda m, size: volume(way, int(_NUMBERS.get(m["n"], m["n"])) if m["n"] else size)
 
 
-# (pattern, action(match), what to say when it worked; "" = the user sees or hears it himself)
+# (verb + the rest without ה, what to do, what to say when it worked: "" = the user sees or hears it himself)
 _INSTANT = [(re.compile(rx), fn, reply) for rx, fn, reply in [
-    (rf"{_LOUDER}(?: לי)?{_SIZE}(?: את)?{_MUSIC}{_SIZE2}|(?:העלה|העלי|תעל[הי]|להעלות)(?: לי)?(?: קצת)?(?: את)? {_SOUND}(?: קצת)?|"
-     r"(?:קצת |עוד )?יותר חזק", lambda m: volume("up", _amount(m)), "הגברתי."),
-    (rf"{_LOWER}(?: לי)?{_SIZE}(?: את)?{_MUSIC}{_SIZE2}|(?:הורד|הורידי|תורידי?|להוריד)(?: לי)?(?: קצת)?(?: את)? {_SOUND}(?: קצת)?|"
-     r"(?:קצת |עוד )?יותר חלש", lambda m: volume("down", _amount(m)), "הנמכתי."),
-    (rf"(?:{_LOUDER}|{_LOWER})(?: את)?{_MUSIC} (?:ל ?|על |עד ){_NUM}",
-     lambda m: volume("set", _number(m)), "בוצע."),
-    (rf"(?!ה?קול )(?:(?:שי[םמ]י?|תשי[םמ]י?|לשים|העלה|העלי|תעל[הי]|הורד|הורידי|תורידי?|קבע|תקבעי?)(?: לי)?(?: את)? )?{_SOUND} (?:ל ?|על |עד )?{_NUM}",
-     lambda m: volume("set", _number(m)), "בוצע."),
-    (rf"{_LOUDER}(?: את)?{_MUSIC} ב ?{_NUM}", lambda m: volume("up", _number(m)), "הגברתי."),
-    (rf"{_LOWER}(?: את)?{_MUSIC} ב ?{_NUM}", lambda m: volume("down", _number(m)), "הנמכתי."),
-    (rf"(?:השתק|השתיקי|תשתיקי?|להשתיק)(?: את)?(?: (?:{_SOUND}|ה?מחשב|ה?מוזיקה))?|(?:(?:תעש[הי]|עש[הי]|שי[םמ]י?|תשי[םמ]י?) )?(?:על )?מיוט",
-     lambda m: volume("mute"), ""),
-    (rf"(?:ת?בטלי?|לבטל)(?: את)? (?:ה?השתקה|ה?מיוט)|(?:החזר|החזירי|תחזירי?|להחזיר)(?: לי)?(?: את)? {_SOUND}",
-     lambda m: volume("unmute"), "החזרתי את הקול."),
-    (rf"(?:ת?עצור|ת?עצרי|לעצור|הפסק|הפסי?קי|תפסיקי?|להפסיק|ת?כבה|ת?כבי|המשך|המשיכי|תמשי[ךכ]י?|להמשיך)(?: רגע)?(?: את)? {_PLAYING}{_THIS}|"
-     r"(?:תפסיקי?|תמשי[ךכ]י?|המשך|המשיכי|להפסיק|להמשיך) (?:לנגן|את הנגינה)|(?:(?:תעש[הי]|עש[הי]|לעשות) )?(?:פאוז|פוז|פליי|play|pause)",
-     lambda m: media("play_pause"), ""),
-    (r"(?:(?:ת?עברי|ת?עבור|לעבור|תעבי?רי?|העבר|העבירי|להעביר|תשי[םמ]י?|שי[םמ]י?)(?: לי)?(?: את)? ?ל? ?)?ה?שיר ה?בא|"
-     r"(?:תעבי?רי?|העבר|העבירי|להעביר|תחלי[ףפ]י?|החלף|החליפי|להחליף)(?: לי)?(?: את)? ה?שיר|(?:ת?דלגי?|לדלג) על ה?שיר(?: הזה)?",
-     lambda m: media("next"), ""),
-    (r"(?:(?:ת?חזור|ת?חזרי|לחזור|תחזירי?|החזר|החזירי|ת?עבור|ת?עברי|תשי[םמ]י?|שי[םמ]י?)(?: לי)?(?: את)? ?ל? ?)?ה?שיר ה?קודם",
-     lambda m: media("previous"), ""),
-    (r"(?:ת?מזערי?|למזער)(?: לי)?(?: את)? (?:ה?כו?ל|כל החלונות)|(?:(?:תרא[הי]|הרא[הי]|הצג|הציגי|תציגי?|ת?עבור ל|ת?עברי ל|ת?חזור ל|ת?חזרי ל|"
-     rf"{_OPEN})(?: לי)?(?: את)? ?)?(?:שולחן ה?עבודה|ה?דסקטופ)", lambda m: window("show_desktop"), ""),
-    (rf"(?:ת?מזערי?|למזער)(?: לי)?(?: את)?(?: זה| ה?חלון{_THIS})?", lambda m: window("minimize"), ""),
-    (rf"(?:תגדילי?|הגדל|הגדילי|להגדיל|תמקס[םמ]י?|מקס[םמ]י?)(?: לי)?(?: את)? ה?חלון{_THIS}(?: לכל המסך| על כל המסך| למסך מלא)?",
-     lambda m: window("maximize"), ""),
-    (rf"{_CLOSE}{_FILL} (?:ה?(?:לשונית|כרטיסיי?ה|כרטיסיה|טאב|דף|עמוד|אתר){_THIS})", lambda m: window("close_tab"), ""),
-    (rf"{_CLOSE}{_FILL} ה?(?:חלון|תוכנה|אפליקציה){_THIS}", lambda m: window("close_window"), ""),
-    (rf"{_CLOSE}{_FILL} (?:זה|זאת)", lambda m: window("close_this"), ""),
+    (rf"(?:(?:UP|DOWN){_MUSIC} {_TO}|(?:RAISE|DROP|PUT) {_VOL} {_TO}|(?:PUT )?(?!קול){_VOL} {_TO}?){_N}", _by("set"), "שיניתי."),
+    (rf"(?:UP{_MUSIC}|RAISE {_VOL})(?: ב ?{_N})?|יותר חזק", _by("up"), "הגברתי."),
+    (rf"(?:DOWN{_MUSIC}|DROP {_VOL})(?: ב ?{_N})?|יותר חלש", _by("down"), "הנמכתי."),
+    (rf"(?:DO |PUT (?:על )?)?MUTE(?: (?:{_VOL}|מחשב|מוזיקה))?", lambda *_: volume("mute"), ""),
+    (rf"(?:UNDO|DROP) MUTE|UNDO (?:ה?שתקה|{_VOL})", lambda *_: volume("unmute"), "החזרתי את הקול."),
+    (rf"(?:STOP|GO) {_PLAYING}{_THIS}|(?:STOP|GO) לנגן|(?:DO )?(?:פאוז|פוז|פאוזה|פלי|play|pause)", lambda *_: media("play_pause"), ""),
+    (r"(?:(?:MOVE|SKIP|PUT) (?:ל ?)?)?שיר בא|(?:MOVE|SWAP|SKIP על) שיר(?: זה)?", lambda *_: media("next"), ""),
+    (r"(?:(?:MOVE|UNDO|PUT) (?:ל ?)?)?שיר קודם", lambda *_: media("previous"), ""),
+    (r"MIN (?:כו?ל|כל חלונות)|(?:(?:SHOW|OPEN|MOVE) ?(?:ל ?)?)?(?:שולחן עבודה|דסקטופ)", lambda *_: window("show_desktop"), ""),
+    (rf"MIN(?: זה| חלון{_THIS})?", lambda *_: window("minimize"), ""),
+    (rf"MAX חלון{_THIS}(?: (?:לכל|על כל) מסך| למסך מלא)?", lambda *_: window("maximize"), ""),
+    (rf"CLOSE (?:לשונית|כרטיסי?ה|טאב|tab|דף|עמוד|אתר){_THIS}", lambda *_: window("close_tab"), ""),
+    (rf"CLOSE (?:חלון|תוכנה|אפליקציה){_THIS}", lambda *_: window("close_window"), ""),
+    (r"CLOSE (?:זה|זאת)", lambda *_: window("close_this"), ""),
 ]]
+_KIND = re.compile(r"ה?(?:אתר|תוכנה|תוכנת|אפליקציה|אפליקציי?ת|משחק) (?:של )?")
 
 
-def _simple(fn, m, reply):
-    r = fn(m)
-    return reply if r.get("ok") else r.get("error")
+def _verb(word):
+    word = word.replace("וו", "ו").replace("יי", "י")
+    return next((v for v, rx in _VERBS.items() if rx.fullmatch(word)), "")
+
+
+def _simple(fn, m, size, reply):
+    r = fn(m, size)
+    return reply if r.get("ok") else r["error"] + "."
 
 
 def _open_known(key, what):
-    r = open_app(key)
-    return "" if r.get("ok") else f"לא מצאתי את {what} במחשב."
+    return "" if open_app(key).get("ok") else f"לא מצאתי את {what} במחשב."
 
 
 def _open_installed(name, target):
@@ -873,7 +808,7 @@ def _open_installed(name, target):
         _launch(target)
         return ""
     except OSError as e:
-        log.warning(f"open {name}: {e}")
+        log.warning(f"open: {type(e).__name__}")
         return None
 
 
@@ -882,46 +817,53 @@ def _close_named(name, what, sure):                      # sure: no such window 
     if r.get("ok"):
         return ""
     if r.get("not_open"):
-        return f"{what} לא פתוח כרגע." if sure else None
+        return f"לא מצאתי חלון פתוח של {what}." if sure else None
     return r["error"] + "."
 
 
 def _installed(what):
-    """Item in the index with exactly this name. Never waits for the index."""
-    n = _norm(what)
-    return next((i for i in list(_INDEX["items"]) if len(n) >= 3 and _norm(i[0]) == n), None)
+    """The one program in the index that is called or sounds exactly like this. Never waits for the index."""
+    n, sound = _key(what), "".join(map(_skeleton, _words(what)))
+    hits = []
+    for name, target in list(_INDEX["items"]):
+        plain = re.sub(r"[\s\d.]+$", "", name) or name                       # "Blender 4.3"
+        if len(n) >= 3 and n in (_key(name), _key(plain)):
+            return name, target
+        if len(sound) >= 4 and re.search("[א-ת]", what) and sound == "".join(map(_skeleton, _words(plain))):
+            hits.append((name, target))
+    return hits[0] if len(hits) == 1 else None
 
 
 def instant(text):
     """For a complete everyday command: a function that does it at once and returns what to say
     ("" = nothing, None = it did not work out, ask the brain). Anything else: None."""
-    if not text or len(text) > 90:
-        return None
-    s = _clean(text)
+    s = _clean(text) if text and len(text) <= 90 else ""
     if not s:
         return None
+    verb, _, rest = s.partition(" ")
+    verb, rest = _verb(verb) or verb, " ".join(_verb(w) if _verb(w) == "MUTE" else w for w in rest.split())
+    line = re.sub(r"(?<!\S)(ל?)ה(?=\w{2})", r"\1", f"{verb} {rest}".strip()).replace("וו", "ו").replace("יי", "י")
+    size = 10
+    if verb in ("UP", "DOWN", "RAISE", "DROP") or "יותר" in line:
+        size = next((n for w, n in _SIZES.items() if re.search(rf"(?<!\S){w}(?!\S)", line)), 10)
+        line = _SIZE.sub("", " " + line).strip()
     for rx, fn, reply in _INSTANT:
-        m = rx.fullmatch(s)
-        if m:
-            if m.groupdict().get("n") and _number(m) > 100:
+        if m := rx.fullmatch(line):
+            if (m.groupdict().get("n") or "").isdigit() and int(m["n"]) > 100:
                 return None
-            return lambda: _simple(fn, m, reply)
-    m = _OPEN_RX.fullmatch(s)
-    if m:
-        what = m["what"]
-        if _norm(what) in ("דפדפן", "הדפדפן"):
-            return lambda: _open_known("google", what)
-        key = known(what)
-        if key:                                          # "turn on the camera" in a call is not "open the Camera app"
-            return None if m["run"] and key in ("camera", "clock") else (lambda: _open_known(key, what))
-        item = _installed(what)
-        return (lambda: _open_installed(*item)) if item else None
-    m = _CLOSE_RX.fullmatch(s)
-    if m:
-        what = m["what"]
-        key = known(what)
+            return lambda: _simple(fn, m, size, reply)
+    if verb == "ENTER":
+        rest = re.sub(r"^(?:אל |ל ?)", "", rest)
+    if verb not in ("OPEN", "RUN", "ENTER", "CLOSE") or not rest:
+        return None
+    what = _KIND.sub("", rest, count=1) if _KIND.match(rest) else rest
+    key, item = known(what), _installed(what)
+    if verb != "CLOSE" and _key(what) == "דפדפן":
+        key = "google"
+    if verb == "CLOSE":
         if key:
-            return lambda: _close_named(key, what, key not in GENERIC and not KNOWN[key][4])
-        item = _installed(what)
+            return lambda: _close_named(key, what, key in KNOWN and key not in GENERIC and not KNOWN[key][4])
         return (lambda: _close_named(item[0], what, False)) if item else None
-    return None
+    if key:                                              # "turn on the camera" in a call is not "open the Camera app"
+        return None if verb == "RUN" and key in ("camera", "clock") else (lambda: _open_known(key, what))
+    return (lambda: _open_installed(*item)) if item else None

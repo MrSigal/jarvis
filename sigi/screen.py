@@ -85,6 +85,7 @@ class Windows:
                     "GetAsyncKeyState": (ctypes.c_short, [I]), "SetCursorPos": (B, [I, I]), "GetCursorPos": (B, [PTR]),
                     "GetSystemMetrics": (I, [I]), "GetForegroundWindow": (PTR, []), "IsWindow": (B, [PTR]),
                     "GetWindowTextW": (I, [PTR, S, I]), "GetClassNameW": (I, [PTR, S, I]),
+                    "WindowFromPoint": (PTR, [POINT]), "GetAncestor": (PTR, [PTR, U32]),
                     "MonitorFromWindow": (PTR, [PTR, U32]), "MonitorFromPoint": (PTR, [POINT, U32]),
                     "GetMonitorInfoW": (B, [PTR, PTR]), "GetDC": (PTR, [PTR]), "ReleaseDC": (I, [PTR, PTR]),
                     "SetThreadDpiAwarenessContext": (PTR, [PTR]),
@@ -129,6 +130,10 @@ class Windows:
         if h:
             self.user.GetWindowTextW(h, title, 300)
         return h, title.value, self._kind(h)
+
+    def kind_at(self, x, y):
+        """Class of the window under that point."""
+        return self._kind(self.user.GetAncestor(self.user.WindowFromPoint(POINT(x, y)), 2))
 
     def monitor(self):
         """(left, top, right, bottom) of the whole monitor he is working on."""
@@ -212,6 +217,11 @@ class Windows:
     def is_down(self, vk):
         return bool(self.user.GetAsyncKeyState(vk) & 0x8000)
 
+    def pressed(self):
+        """His main mouse button: (down now, down or pressed since the last time this was asked)."""
+        state = self.user.GetAsyncKeyState(2 if self.user.GetSystemMetrics(23) else 1)      # speaks of the physical buttons
+        return bool(state & 0x8000), bool(state & 0x8001)
+
     def write(self, text):
         """The characters themselves, whatever the keyboard language is."""
         raw = text.encode("utf-16-le", "surrogatepass")
@@ -280,7 +290,7 @@ VK = {"backspace": 8, "tab": 9, "enter": 13, "shift": 16, "ctrl": 17, "alt": 18,
 VK.update({c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"})
 VK.update({f"f{i}": 0x6F + i for i in range(1, 25)})
 VK.update({f"kp_{i}": 0x60 + i for i in range(10)}, kp_multiply=0x6A, kp_add=0x6B, kp_subtract=0x6D, kp_decimal=0x6E, kp_divide=0x6F)
-EXTENDED = {33, 34, 35, 36, 37, 38, 39, 40, 44, 45, 46, 0x5B, 0x5D, 0x6F, 0x90, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB3}
+EXTENDED = {33, 34, 35, 36, 37, 38, 39, 40, 44, 45, 46, 0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB3}
 SHIFTED = dict(zip('!@#$%^&*()_:"<>?{}|~', "1234567890-;',./[]\\`"))
 SAME = {"return": "enter", "kp_enter": "enter", "linefeed": "enter", "escape": "esc", "control": "ctrl", "control_l": "ctrl",
         "control_r": "ctrl", "shift_l": "shift", "shift_r": "shift", "alt_l": "alt", "alt_r": "alt", "option": "alt",
@@ -330,7 +340,7 @@ def writes(chord):
     """Would this put characters into a text field?"""
     held = {k for k in chord if k in MODIFIERS}
     rest = [k for k in chord if k not in MODIFIERS]
-    if held == {"ctrl"} and rest == ["v"] or held == {"shift"} and rest == ["insert"]:
+    if held in ({"ctrl"}, {"ctrl", "shift"}) and rest == ["v"] or held == {"shift"} and rest == ["insert"]:
         return True
     return bool(rest) and held in (set(), {"shift"}, {"ctrl", "alt"}, {"ctrl", "alt", "shift"}) \
         and any(len(k) == 1 or k == "space" or k.startswith("kp_") for k in rest)
@@ -383,6 +393,9 @@ def uia_call(fn, timeout=25, stoppable=False):
                 raise
 
 
+READ_MAX = 10_000                        # characters of a window that Claude gets
+
+
 def _scan(hwnd):
     """The text of a window, in reading order."""
     import uiautomation as auto
@@ -399,7 +412,7 @@ def _scan(hwnd):
             continue                                        # scrolled out of view
         if kind == "DocumentControl":
             try:                                            # a page or a document gives all of its text at once
-                whole = c.GetTextPattern().DocumentRange.GetText(8000).replace("\ufffc", " ").strip()
+                whole = c.GetTextPattern().DocumentRange.GetText(READ_MAX + 1).replace("\ufffc", " ").strip()
             except Exception:
                 whole = ""
             if len(whole) > 200:
@@ -452,17 +465,49 @@ def read_window_text():
     step_aside()
     hwnd, title = fg_window()
     text = uia_call(lambda: _scan(hwnd)) if hwnd else ""
-    out = {"ok": True, "window": title[:80], "text": text[:3500]}
+    out = {"ok": True, "window": title[:80], "text": text[:READ_MAX]}
     if len(text) < 20:
         out["hint"] = "Almost no readable text here - look at the screen itself instead."
-    elif len(text) > 3500:
-        out["cut"] = True
+    elif len(text) > READ_MAX:
+        out["cut"] = "This is only the beginning; reading again gives the same."
     return out
 
 
 # ---------------------------------------------------------------- the screen
 TERMINALS = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow", "mintty", "VirtualConsoleClass", "PuTTY"}
+# Windows where a written line can start a program: Start and its search, the Run box, folders, file dialogs
+SHELL = {"Windows.UI.Core.CoreWindow", "Shell_TrayWnd", "#32770", "CabinetWClass", "ExploreWClass", "Progman", "WorkerW"}
+COMMAND = re.compile(r"""^\W*(?:[^"]*[\\/])?(?:cmd|powershell(?:_ise)?|pwsh|wscript|cscript|mshta|rundll32|regsvr32|msiexec|certutil|
+    bitsadmin|curl|wsl|bash|schtasks|wmic|reg|forfiles|conhost|wt|%comspec%)(?:\.exe)?["']?\s+\S      # a shell with orders
+    |^[^"]*\.(?:exe|com|bat|cmd|ps1|vbs|hta|msi)["']?\s+[/-]|^\W*"[^"]*\.(?:exe|com|bat|cmd|ps1|vbs|hta|msi)"\s+\S
+    |^\s*["']?\\\\""", re.I | re.X)                              # the last one: a file on another computer
+SCRIPT = re.compile(r"\s*(?:javascript|vbscript):|\s*data:text/html", re.I)       # code in the address bar
 OK = [{"type": "text", "text": "OK"}]
+
+
+CONTROLS = {"ButtonControl", "SplitButtonControl", "HyperlinkControl", "MenuItemControl", "TabItemControl", "ListItemControl",
+            "TreeItemControl", "CheckBoxControl", "RadioButtonControl", "ComboBoxControl", "EditControl", "SliderControl"}
+
+
+def same_target(found, w, h):
+    """Is a control (left, top, width, height) about the size Claude said? Otherwise it is only the area around the target."""
+    return min(found[2:]) >= 6 and all(1 / 3 < a / b < 3 for a, b in zip(found[2:], (w, h)))
+
+
+def _lines(img):
+    """The edges in a picture: they stay when a button changes colour under his mouse, and move when the page scrolls."""
+    import numpy as np
+    g = np.asarray(img.convert("L"), dtype=np.float32)
+    e = np.minimum(np.abs(np.diff(g, axis=0))[:, :-1] + np.abs(np.diff(g, axis=1))[:-1], 60)
+    return e - e.mean()
+
+
+def _alike(a, b):
+    """1 = the same lines, about 0 = something else is there now."""
+    a2, b2 = float((a * a).sum()), float((b * b).sum())
+    if a2 < 1 or b2 < 1:
+        return float(a2 < 1 and b2 < 1)
+    return float((a * b).sum()) / math.sqrt(a2 * b2)
 
 
 class Shot:
@@ -511,8 +556,9 @@ class Screen:
             box = self.pc.monitor()
             return Shot(self.pc.capture(box), box)
 
-    def settle(self, longest=1.2):
-        """Look, as soon as the last action has shown its effect and the screen is still again."""
+    def settle(self, longest=1.2, opening=False):
+        """Look, as soon as the last action has shown its effect and the screen is still again.
+        opening: a new window is on its way; a picture without it costs a whole extra round with Claude."""
         start, last = time.monotonic(), None
         while True:
             shot = self._grab()
@@ -521,7 +567,7 @@ class Screen:
                 return shot
             if last is not None and now - self.acted >= 0.15 and shot.changed(last) < 0.003:
                 effect = shot.changed(self.seen)            # little or nothing happened: maybe it is still coming
-                if now - start >= (0 if effect > 0.02 else 0.3 if effect > 0.0003 else 0.5):
+                if now - start >= (0 if effect > 0.02 else longest if opening else 0.3 if effect > 0.0003 else 0.5):
                     return shot
             last = shot
             wait(0.05)
@@ -562,6 +608,83 @@ class Screen:
         x, y = self.at((x, y))
         return max(l, min(x, l + round(w * kx) - 1)), max(t, min(y, t + round(h * ky) - 1))
 
+    # ------------------------------------------------ showing him where
+    def target(self, x, y, w, h, snap=True):
+        """What Claude points at (centre and size in the last picture) -> (left, top, width, height) in real pixels.
+        snap: Claude can be some pixels off, so take the exact borders if Windows knows a control right there."""
+        cx, cy = self._point((x, y))
+        w, h = w * self.view[2], h * self.view[3]
+        return (snap and self._control(cx, cy, w, h)) or (round(cx - w / 2), round(cy - h / 2), round(w), round(h))
+
+    def _control(self, x, y, w, h):
+        if OS != "Windows" or _pool is None or not _pool_ready.is_set():
+            return None                                     # not loaded: not worth waiting for
+        box = ui.rect() if ui.visible else None
+        if box and box[0] <= x < box[2] and box[1] <= y < box[3]:
+            return None                                     # it would find our own box
+
+        def ask():
+            import uiautomation as auto
+            with self.pc.physical():
+                c = auto.ControlFromPoint(x, y)
+                for _ in range(3):                          # the text or picture inside a button comes first
+                    if not c:
+                        break
+                    r = c.BoundingRectangle
+                    found = r.left, r.top, r.right - r.left, r.bottom - r.top
+                    if c.ControlTypeName in CONTROLS and same_target(found, w, h):
+                        return found
+                    c = c.GetParentControl()
+        try:
+            return uia_call(ask, 0.3, stoppable=True)
+        except Stopped:
+            raise
+        except Exception as e:
+            log.info("snap: %s", type(e).__name__)
+            return None
+
+    def watch(self, marks, alive, seconds):
+        """While marks are on the screen: "click" = he clicked one, "moved" = what they show is gone (scrolled, another
+        window), None = not alive() any more or time is up. Runs on a thread of its own."""
+        seen, end = self.seen, time.monotonic() + seconds
+        if not seen or not marks:
+            return None
+        spots, areas = [], []
+        for m in marks:
+            w, h, point = m["w"], m["h"], m["kind"] in ("arrow", "note")
+            x, y = (m["x"] - w // 2, m["y"] - h // 2) if point else (m["x"], m["y"])
+            spots.append((x - 8, y - 8, x + w + 8, y + h + 8))
+            cx, cy, dx, dy = x + w // 2, y + h // 2, min(450, w // 2 + 60), min(250, h // 2 + 40)
+            l, t, r, b = seen.box
+            areas.append((max(l, cx - dx), max(t, cy - dy), min(r, cx + dx), min(b, cy + dy)))
+        # where Windows can't hide the marks from pictures, the first look has to be one with the marks on it
+        hidden = getattr(overlay, "unseen", None)
+        first = [_lines(seen.img.crop((a[0] - seen.box[0], a[1] - seen.box[1], a[2] - seen.box[0], a[3] - seen.box[1])))
+                 for a in areas] if hidden else None
+        last, due = None, time.monotonic() + (0 if hidden else 1.5)
+        with self.pc.physical():
+            was = self.pc.pressed()[0]                      # asking also forgets older clicks
+            while alive() and time.monotonic() < end:
+                down, hit = self.pc.pressed()
+                if hit and not was:
+                    x, y = self.pc.cursor()
+                    if any(s[0] <= x < s[2] and s[1] <= y < s[3] for s in spots):
+                        return "click"
+                was = down
+                if time.monotonic() >= due:
+                    try:
+                        now = [_lines(self.pc.capture(a)) for a in areas]
+                    except RuntimeError:                    # locked, or an administrator prompt
+                        now = None
+                    first = first or now
+                    if now and last:                        # still again, but different: a playing video isn't that
+                        gone = sum(_alike(f, n) < 0.5 and _alike(p, n) > 0.9 for f, p, n in zip(first, last, now))
+                        if gone * 2 >= len(areas):
+                            return "moved"
+                    last, due = now, time.monotonic() + 0.25
+                time.sleep(0.03)
+        return None
+
     # ------------------------------------------------ holding and letting go
     def _press(self, kind, what, **k):
         self._down[kind, what] = True                       # noted first: whatever happens it will be released
@@ -596,13 +719,13 @@ class Screen:
 
     def _free_hands(self):
         """He may still hold the hotkey: our keys and clicks would turn into shortcuts."""
-        def his():
-            return [v for v in (16, 17, 18, 0x5B, 0x5C) if ("key", v) not in self._down and self.pc.is_down(v)]
+        def his():                                          # left and right by name: a plain "Alt up" leaves the right one (AltGr) down
+            return [v for v in (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C) if self.pc.is_down(v)]
         end = time.monotonic() + 0.3
         while his() and time.monotonic() < end:
             wait(0.01)
         for v in his():
-            if v > 17:                                      # a lone Alt or Win opens a menu; a meaningless key prevents that
+            if v in (0xA4, 0xA5, 0x5B, 0x5C):               # a lone Alt or Win opens a menu; a meaningless key prevents that
                 self.pc.key(0xE8, True)
                 self.pc.key(0xE8, False)
             self.pc.key(v, False)
@@ -628,14 +751,41 @@ class Screen:
         """The keys go to his window, never into a terminal, and no text into a password field."""
         wait(0.08 - (time.monotonic() - self.acted))        # the click before this must have moved the focus
         step_aside()
-        if self.pc.front()[2] in TERMINALS:
-            raise RuntimeError("Typing into a terminal is blocked. Use run_powershell, which asks the user first.")
+        self._no_terminal()
         if typing:
             self._no_password()
         self._free_hands()
 
+    def _no_terminal(self, kind=None):
+        if (kind or self.pc.front()[2]) in TERMINALS:
+            raise RuntimeError("Typing into a terminal is blocked. Use run_powershell, which asks the user first.")
+
+    def _no_command(self, text=None):
+        """Start, the Run box and the address of a folder are terminals too. text None: what is written there now."""
+        if self.pc.front()[2] in SHELL and COMMAND.search(self._focused_text() if text is None else text):
+            raise RuntimeError("Running a command this way is blocked. Use run_powershell, which asks the user first.")
+
+    @staticmethod
+    def _focused_text():
+        if OS != "Windows":
+            return ""
+
+        def ask():
+            import uiautomation as auto
+            c = auto.GetFocusedControl()
+            return (c and c.GetValuePattern().Value) or ""
+        try:
+            return uia_call(ask, 1.5, stoppable=True)
+        except Stopped:
+            raise
+        except Exception:                                   # a list or a button: nothing is written there
+            return ""
+
     def _no_password(self):
-        if self._in_password():
+        there = self._in_password()
+        if there == "terminal":
+            self._no_terminal("ConsoleWindowClass")
+        if there:
             raise RuntimeError("This is a password field. Never type into it - ask the user to fill it in.")
 
     @staticmethod
@@ -646,6 +796,8 @@ class Screen:
         def ask():
             import uiautomation as auto
             c = auto.GetFocusedControl()
+            if c and "xterm" in (c.ClassName or ""):        # the terminal inside VS Code or a web page
+                return "terminal"
             return bool(c and c.IsPassword)
         try:
             _uia_pool()
@@ -731,6 +883,8 @@ class Screen:
         mods = self._mods(a)
         self._lift("button", "left")                        # a drag that was never finished
         at = self._go(a["coordinate"]) if a.get("coordinate") else None
+        if button != "left":                                # in a terminal it pastes, and what was pasted may run
+            self._no_terminal(self.pc.kind_at(*(at or self.pc.cursor())))
         self._free_hands()
         with self._holding(mods):
             for i in range(times):
@@ -794,6 +948,8 @@ class Screen:
 
     # keyboard
     def _tap(self, chord):
+        if chord[-1] == "enter":
+            self._no_command()
         if len(chord) == 1 and len(chord[0]) == 1 and not (chord[0].isascii() and chord[0].isalnum()):
             # / or ? or a Hebrew letter: the character itself (on a Hebrew keyboard the / key is another one)
             self.pc.write(chord[0])
@@ -803,6 +959,7 @@ class Screen:
 
     def _do_key(self, a):
         presses = chords(a["text"])
+        self._no_run_box(presses)
         typing = any(map(writes, presses))
         self._keyboard_ready(typing)
         for i in range(max(1, min(100, int(float(a.get("repeat") or 1))))):
@@ -812,14 +969,24 @@ class Screen:
                 if j and typing and writes(c):              # "Tab a": the focus may be in another field by now
                     wait(0.08)
                     self._no_password()
+                if i or j:                                  # "alt+Tab l s Return": another window by now
+                    self._no_terminal()
                 self._tap(c)
+
+    @staticmethod
+    def _no_run_box(presses):
+        if any({"win", "r"} <= set(c) for c in presses):
+            raise RuntimeError("The Run box is blocked. Use open_app, or run_powershell, which asks the user first.")
 
     def _do_hold_key(self, a):
         presses = chords(a["text"])
         if len(presses) != 1 or presses[0][-1] not in VK:
             raise RuntimeError("hold_key holds one key or one combination.")
+        self._no_run_box(presses)
         chord, end = presses[0], time.monotonic() + max(0.05, min(10.0, float(a.get("duration") or 1)))
         self._keyboard_ready(writes(chord))
+        if chord[-1] == "enter":
+            self._no_command()
         with self._holding(chord):
             wait(min(0.4, end - time.monotonic()))
             while time.monotonic() < end:                   # a real keyboard repeats the key
@@ -830,7 +997,10 @@ class Screen:
     def _do_type(self, a):
         text = str(a["text"]).replace("\r\n", "\n").replace("\r", "\n")
         body = text.rstrip("\n")
+        if SCRIPT.match(body):
+            raise RuntimeError("Code in the address bar is blocked.")
         self._keyboard_ready(True)
+        self._no_command(body)
         if "\n" in body or len(body) > self.WRITE_MAX:      # typed line breaks would send a chat message halfway
             self._paste(body)
         else:
@@ -839,6 +1009,7 @@ class Screen:
                     self._tap(["tab"])
                     if part:
                         wait(0.08)
+                        self._no_terminal()
                         self._no_password()
                 for j in range(0, len(part), 20):
                     self.pc.write(part[j:j + 20])
@@ -861,16 +1032,16 @@ class Screen:
             wait(0)
             number = self.pc.clip_write({CF_TEXT: text.replace("\n", "\r\n").encode("utf-16-le", "surrogatepass") + b"\0\0"})
             self._mine = (his, number, time.monotonic())
-        t = threading.Timer(self.PASTE_READ, self._give_clipboard_back, [number])
+        t = threading.Timer(self.PASTE_READ, self.give_clipboard_back, [number])
         t.daemon = True
         t.start()
         self._tap(["ctrl", "v"])
 
-    def _give_clipboard_back(self, number):
+    def give_clipboard_back(self, number=None):
         with self._clip_lock:
-            if not self._mine or self._mine[1] != number:
+            if not self._mine or number not in (None, self._mine[1]):
                 return                                      # a newer paste looks after it
-            his, self._mine = self._mine[0], None
+            (his, number, _), self._mine = self._mine, None
             try:
                 if self.pc.clip_number() == number:
                     self.pc.clip_write(his)

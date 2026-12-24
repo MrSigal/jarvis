@@ -77,13 +77,18 @@ def test_import_only_listed_settings(start, tmp_path, stored):
            "start_with_windows": False, "_sigi_v100": True, "pause_seconds": 3, "follow_up_seconds": 10,
            "user_name": "x", "mail_address": "a@b.c", "claude_model": "claude-sonnet-5-6"}
     put(tmp_path, "config.json", old)
-    put(tmp_path, "memory.json", "{}")
+    others = ("memory.json", "reminders.json", "lists.json", "mail_state.json", "voice_profile.json", "jarvis.log")
+    for name in others:
+        put(tmp_path, name, "old data")
+        os.utime(tmp_path / name, (1, 1))
     core = start()
     assert core.CFG == {**core.DEFAULTS, "anthropic_api_key": KEY, "daily_cap": 2.5, "voice": "he-IL-HilaNeural",
                         "wake_threshold": 0.4, "start_with_windows": False}
     assert disk(tmp_path)["anthropic_api_key"] == blob(KEY)
     assert json.loads((tmp_path / "config.json").read_text()) == old
-    assert (tmp_path / "memory.json").exists()
+    for name in others:                                 # neither read, changed nor deleted
+        s = (tmp_path / name).stat()
+        assert (s.st_size, s.st_mtime, s.st_atime) == (8, 1, 1)
 
 
 def test_import_happens_once(start, tmp_path):
@@ -204,7 +209,13 @@ def test_log_never_holds_the_key(start, tmp_path):
     except ValueError:
         core.log.exception("failed")
     text = (tmp_path / "sigi.log").read_text(encoding="utf-8")
-    assert "Traceback" in text and "[key]" in text
+    try:
+        open(tmp_path / "מה שהוא אמר")
+    except OSError:
+        core.log.exception("failed")
+    text = (tmp_path / "sigi.log").read_text(encoding="utf-8")
+    assert "Traceback" in text and "[key]" in text and "FileNotFoundError 2" in text and "ValueError" in text
+    assert "מה שהוא אמר" not in text.replace('open(tmp_path / "מה שהוא אמר")', "")      # its own source line
     for secret in (KEY, "custom-key-987654", blob(KEY)):
         assert secret not in text
 

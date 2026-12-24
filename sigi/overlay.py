@@ -18,12 +18,12 @@ from collections import OrderedDict, deque
 
 import numpy as np
 
-from sigi.core import HERE, OS, log
+from sigi.core import CAN_HIDE, HERE, OS, log
 
 INK = (255, 82, 44)                 # one warm ink; the white halo carries it on dark screens
 TEXT = (28, 28, 34)
 DRAW, STAGGER, FADE_IN, FADE_OUT = 0.35, 0.16, 0.17, 0.18          # seconds
-HOLD = 12.0                         # marks leave by themselves
+HOLD = 45.0                         # marks leave by themselves (sooner when he clicks, scrolls or goes on: Screen.watch)
 GLIDE, CLICK, CURSOR_REST = 0.12, 0.34, 12.0
 HALO = 5.5                          # reach of the halo outside the ink, at scale 1
 MAX_MARKS = 12
@@ -720,7 +720,7 @@ class _Layer:
             if not self.hwnd:
                 raise api.fail("CreateWindowExW")
             self.unseen = False
-            if not os.environ.get("SIGI_VISIBLE") and hasattr(api.user, "SetWindowDisplayAffinity"):
+            if CAN_HIDE and not os.environ.get("SIGI_VISIBLE") and hasattr(api.user, "SetWindowDisplayAffinity"):
                 self.unseen = bool(api.user.SetWindowDisplayAffinity(self.hwnd, 0x11))        # Sigi must not see her own ink
             self.dc = api.gdi.CreateCompatibleDC(None)
             if not self.dc:
@@ -857,7 +857,7 @@ class Overlay:
 
     def _failed(self, e):
         self.fault, self._faults = e, self._faults + 1
-        log.warning("overlay: %s", e, exc_info=True)
+        log.warning("overlay", exc_info=True)
 
     # ---- overlay thread
     def _run(self):
@@ -932,21 +932,33 @@ class Overlay:
         self._reset()
 
     def _do_draw(self, marks):
-        self._do_clear()
         plan = compose(marks, self._api.monitors())
-        pieces = []
-        now = time.perf_counter()
+        pieces, fresh = [], []
+        now, first = time.perf_counter(), None
+
+        def looks(art):
+            return art.x, art.y, art.w, art.h, art.words.tobytes()
+        shown = {looks(p.art): p for g in self._groups if g.leaving is None for p in g.pieces}
         try:
             for art, start, dur in plan:
+                same = shown.pop(looks(art), None)                                         # Claude adds marks one by one: those
+                if same:                                                                   # already there must not start over
+                    pieces.append(same)
+                    continue
+                first = start if first is None else first
                 layer = _Layer(self._api, self._cls, art.x, art.y, art.w, art.h)
-                pieces.append(_Piece(layer, art, now + start, dur))
+                fresh.append(_Piece(layer, art, now + start - first, dur))
+                pieces.append(fresh[-1])
                 self.unseen = layer.unseen
                 if isinstance(art, Label):
                     layer.paint(art.words)
         except Exception:
-            for p in pieces:
+            for p in fresh:
                 p.layer.destroy()
             raise
+        for g in self._groups:
+            g.pieces = [p for p in g.pieces if p not in pieces]
+        self._do_clear()
         if pieces:
             self._groups.append(_Group(pieces, now))
             if self._cursor and self._cursor.shown:
@@ -1008,6 +1020,7 @@ class Overlay:
             gone = 0.0 if g.leaving is None else (now - g.leaving) / FADE_OUT
             if gone >= 1:
                 self._groups.remove(g)
+                self._faults = 0                                                           # it works: only faults in a row count
                 for p in g.pieces:
                     p.layer.destroy()
                 continue

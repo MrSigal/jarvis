@@ -23,6 +23,35 @@ def did(monkeypatch):
     return calls
 
 
+class Popen:
+    """A PowerShell that answers `out`; None = it never ends."""
+    out, returncode, killed, seen = "", 0, 0, {}
+
+    def __init__(self, args, **kw):
+        self.args = args
+        Popen.seen = dict(kw, args=args)
+
+    def communicate(self, timeout=None):
+        if self.out is None:
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return self.out, ""
+
+    def kill(self): Popen.killed += 1
+
+
+def test_stop_ends_a_running_command(monkeypatch):
+    from sigi.screen import STOP
+    monkeypatch.setattr(apps, "OS", "Windows")
+    monkeypatch.setattr(apps.subprocess, "Popen", Popen)
+    monkeypatch.setattr(Popen, "out", None)
+    monkeypatch.setattr(Popen, "killed", 0)
+    STOP.set()
+    try:
+        assert not apps.run_powershell("sleep 50")["ok"] and Popen.killed == 1
+    finally:
+        STOP.clear()
+
+
 def run(text):
     do = apps.instant(text)
     return None if do is None else (do() or "ok")
@@ -48,6 +77,18 @@ YOUTUBE, SPOTIFY = ("web", "https://www.youtube.com"), ("launch", "spotify.lnk")
     ("תפתח וואטס-אפ", ("web", "https://web.whatsapp.com")), ("תפתח OBS Studio", ("launch", "obs.lnk")),
     ("תפתח את הפרויקט שלי", ("launch", "proj.lnk")), ("תפתח את המצלמה", ("launch", "microsoft.windows.camera:")),
     ("תפתח את תיקיית ההורדות", ("launch", "shell:Downloads")), ("תפתח דפדפן", ("web", "https://www.google.com")),
+    # the way the recogniser writes it
+    ("תפתח קרום", ("launch", "chrome.exe")), ("תפתחי את ה YouTube", YOUTUBE), ("תפתח יו טיוב", YOUTUBE),
+    ("תפתח ספוטי פיי", SPOTIFY), ("תפתח ווטס אפ", ("web", "https://web.whatsapp.com")),
+    ("תפתח ג'מייל", ("web", "https://mail.google.com")), ("תפתח צאט GPT", ("web", "https://chatgpt.com")),
+    ("תפתח אינסטגראם", ("web", "https://www.instagram.com")), ("תפתח את ההגדרות של המחשב", ("launch", "ms-settings:")),
+    ("תפתח בלנדר", ("launch", "blender.lnk")), ("תפעיל את blender", ("launch", "blender.lnk")),
+    ("תגביר את הוליום", ("volume", "up", 10)), ("תגביר את ה volume", ("volume", "up", 10)),
+    ("תגביר את הווליום ל80", ("volume", "set", 80)), ("תגביר עד הסוף", ("volume", "set", 100)),
+    ("תוריד את הווליום לאפס", ("volume", "set", 0)), ("תוריד קצת את הווליום", ("volume", "down", 5)),
+    ("תעלה את הווליום קצת", ("volume", "up", 5)), ("תעשה mute", ("volume", "mute")), ("תשים על מיוט", ("volume", "mute")),
+    ("תסגור את ה tab", ("window", "close_tab")), ("תדלג לשיר הבא", ("media", "next")),
+    ("תסגור בלנדר", ("close_app", "Blender 4.3")),
     # close
     ("סגור את כרום", ("close_app", "chrome")), ("תסגרי את הספוטיפיי", ("close_app", "spotify")),
     ("לסגור את דיסקורד", ("close_app", "discord")), ("סגור יוטיוב", ("close_app", "youtube")),
@@ -108,6 +149,12 @@ def test_instant(did, text, want):
     "תעצור את ההקלטה", "תגביר ותעבור שיר", "תמשיך את המסמך", "תגדיל את זה", "תגדיל את התמונה", "תגדיל את הטקסט",
     "מסך מלא", "הסרטון הבא", "תמזער את התמונה", "תצלם מסך", "תכבה את המחשב", "תנעל את המחשב", "מה השעה",
     "תפתח " + "כרום " * 30,
+    # everyday talk in the room
+    "הגביר את הקצב", "הוריד את הווליום", "הפסיק את המשחק", "פתח תקווה 30", "סגור עניין", "אז סגור", "תסגור את החלון קר לי",
+    "תפתח את הדלת", "תפתח את הקובץ", "תפתח את התפריט", "תפתח תיקייה חדשה", "תפתח חלון", "תיכנס", "תפתח",
+    "תנמיך את המזגן ל 20", "תעביר ערוץ", "תעביר לי את המלח", "תחזור אחורה", "תעצור רגע", "תשים לב", "תבטל את ההזמנה",
+    "תחזיר את הטאב", "תחליף סיסמה", "תדלג על הפרסומת", "תוריד כרום", "תכבה את הטלוויזיה", "מישהו יכול לסגור את החלון",
+    "תסגור את החלון של כרום", "תפתח וואטסאפ עם דני", "תריץ את הקוד", "תפעיל טיימר", "ערוץ הבא", "אפשר מים",
 ])
 def test_goes_to_the_brain(did, text):
     assert apps.instant(text) is None
@@ -116,10 +163,10 @@ def test_goes_to_the_brain(did, text):
 
 def test_instant_answers(did, monkeypatch):
     assert apps.instant("תפתח יוטיוב")() == ""
-    assert apps.instant("תפתח פורטנייט")() == "לא מצאתי את פורטנייט במחשב."
+    assert apps.instant("תפתח מיינקראפט")() == "לא מצאתי את מיינקראפט במחשב."
     monkeypatch.setattr(apps, "close_app", lambda n: {"ok": False, "not_open": True, "error": "x"})
     assert apps.instant("סגור את דיסקורד")() is None      # could be a background browser tab
-    assert apps.instant("סגור את סטים")() == "סטים לא פתוח כרגע."
+    assert apps.instant("סגור את סטים")() == "לא מצאתי חלון פתוח של סטים."
     assert apps.instant("סגור את ההגדרות")() is None      # maybe settings inside a program
     monkeypatch.setattr(apps, "close_app", lambda n: {"ok": False, "still_open": True, "error": apps._STILL_OPEN})
     assert "לשמור" in apps.instant("סגור וורד")()
@@ -135,12 +182,12 @@ def test_instant_never_scans(did, monkeypatch):
 
 def test_known_names_do_not_collide():
     seen = {}
-    for key, row in apps.KNOWN.items():
-        assert len(row) == 5 and (row[2] or row[3] or row[4])
+    for key, row in (*apps.KNOWN.items(), *apps.SITES.items()):
+        assert len(row) == (5 if key in apps.KNOWN else 2)
         for n in row[0].split("|"):
-            assert seen.setdefault(apps._norm(n), key) == key
+            assert seen.setdefault(apps._key(n), key) == key
             assert apps.known(n) == key and apps.known("ה" + n) == key
-    assert apps.GENERIC <= set(apps.KNOWN)
+    assert apps.GENERIC <= {*apps.KNOWN, *apps.SITES} and not {*apps.KNOWN} & {*apps.SITES}
 
 
 # ---------------------------------------------------------------- finding programs
@@ -167,9 +214,10 @@ def test_open_app(did):
     assert not apps.open_app("כלום ושום דבר")["ok"]
     assert not apps.open_app("")["ok"]
     assert did == [("launch", "blender.lnk")]
+    assert apps.open_app("ms-settings:display")["ok"] and did[-1] == ("launch", "ms-settings:display")
 
 
-@pytest.mark.parametrize("bad", ["calc & del x", '"; Remove-Item C:\\', "C:\\evil.exe", "$(calc)", "..\\..\\x.exe"])
+@pytest.mark.parametrize("bad", ["ms-settings:x & calc", "calc & del x", '"; Remove-Item C:\\', "C:\\evil.exe", "$(calc)", "..\\..\\x.exe"])
 def test_open_app_never_runs_the_text(did, bad):
     r = apps.open_app(bad)
     assert all(t in ("calc.exe",) or t.endswith(".lnk") for _, t in did)
@@ -202,9 +250,7 @@ def test_refresh(monkeypatch):
     early = []
     monkeypatch.setattr(apps, "_shortcuts", lambda: [("Foo", "foo.lnk"), ("Uninstall Foo", "u.lnk"), ("הסרת פו", "x"),
                                                      ("הסרטים שלי", "m.lnk")])
-    monkeypatch.setattr(apps, "_epic_games", lambda: 1 / 0)
-    monkeypatch.setattr(apps, "_steam_games", lambda: [("Game", "steam://rungameid/5")])
-    monkeypatch.setattr(apps, "_app_paths", lambda: [("foo", "foo.exe")])
+    monkeypatch.setattr(apps, "_steam_games", lambda: [("Game", "steam://rungameid/5"), ("foo", "foo.exe")])
     monkeypatch.setattr(apps, "_store_apps", lambda: early.extend(apps._INDEX["items"]) or [("Netflix", "shell:AppsFolder\\n")])
     apps._refresh()
     assert early == [("Foo", "foo.lnk"), ("הסרטים שלי", "m.lnk"), ("Game", "steam://rungameid/5")]
@@ -214,22 +260,22 @@ def test_refresh(monkeypatch):
 def test_store_apps(monkeypatch):
     seen = {}
 
-    def fake(args, **kw):
-        seen.update(kw, args=args)
-        rows = [{"Name": "מחשבון", "AppID": "Calc!App"}, {"Name": "Site", "AppID": "https://x.com"}]
-        return subprocess.CompletedProcess(args, 0, json.dumps(rows), "")
-    monkeypatch.setattr(apps.subprocess, "run", fake)
+    class Fake:
+        returncode = 0
+
+        def __init__(self, args, **kw):
+            seen.update(kw, args=args)
+            self.args = args
+
+        def communicate(self, timeout):
+            return json.dumps([{"Name": "מחשבון", "AppID": "Calc!App"}, {"Name": "Site", "AppID": "https://x.com"}]), ""
+    monkeypatch.setattr(apps.subprocess, "Popen", Fake)
     monkeypatch.setattr(apps, "no_window", lambda: 0x08000000)
     assert apps._store_apps() == [("מחשבון", "shell:AppsFolder\\Calc!App")]
     assert seen["creationflags"] == 0x08000000 and not seen.get("shell") and isinstance(seen["args"], list)
 
 
 def test_games(tmp_path):
-    (tmp_path / "a.item").write_text(json.dumps({"DisplayName": "Fortnite", "AppName": "Fort", "CatalogNamespace": "fn",
-                                                 "CatalogItemId": "1&2"}))
-    (tmp_path / "b.item").write_text("not json")
-    assert apps._epic_games(tmp_path) == [
-        ("Fortnite", "com.epicgames.launcher://apps/fn%3A1%262%3AFort?action=launch&silent=true")]
     lib = tmp_path / "steamapps"
     lib.mkdir()
     (lib / "appmanifest_730.acf").write_text('"appid"  "730"\n"name"  "Counter-Strike 2"')
@@ -299,8 +345,8 @@ def test_close_is_polite(monkeypatch):
     assert close(asks=(5,))["still_open"] and "לשמור" in close(asks=(5,))["error"]
     assert close(stay=(5, 6))["still_open"]
     assert "כמנהל" in close(denied=(5, 6))["error"]
-    source = open(apps.__file__, encoding="utf-8").read()
-    assert "taskkill" not in source and ".kill()" not in source and "shell=True" not in source
+    source = open(apps.__file__, encoding="utf-8").read()       # the one kill is of our own PowerShell
+    assert "taskkill" not in source and source.count(".kill()") == 1 and "shell=True" not in source
 
 
 @pytest.mark.parametrize("front,action,keys,shown,posted", [
@@ -331,7 +377,7 @@ def test_window(monkeypatch, front, action, keys, shown, posted):
 @pytest.mark.parametrize("text,want", [
     ("youtube", "https://www.youtube.com"), ("גימייל", "https://mail.google.com"), ("ynet.co.il", "https://ynet.co.il"),
     ("http://a.com/b?c=1&d=2", "http://a.com/b?c=1&d=2"), ("localhost:3000", "https://localhost:3000"),
-    ("https://he.wikipedia.org/wiki/כברי", "https://he.wikipedia.org/wiki/כברי"),
+    ("https://he.wikipedia.org/wiki/חתול", "https://he.wikipedia.org/wiki/חתול"),
     ("file:///C:/x", None), ("javascript:alert(1)", None), ("ms-settings:", None), ("בנק", None), ("", None),
     ("a.com & calc", None), ('a.com"x', None), ("C:\\x.exe", None), ("https://", None), (None, None),
 ])
@@ -340,9 +386,8 @@ def test_web_address(text, want):
 
 
 def test_web(did):
-    assert apps.web_search("חתולים & כלבים")["ok"]
-    assert did[0][1].startswith("https://www.google.com/search?q=%D7") and "&" not in did[0][1]
-    assert not apps.web_search(" ")["ok"] and not apps.open_website("file:///x")["ok"]
+    assert apps.open_website("ynet.co.il")["ok"] and did[0][1] == "https://ynet.co.il"
+    assert not apps.open_website("file:///x")["ok"] and len(did) == 1
 
 
 def test_volume(monkeypatch):
@@ -366,6 +411,7 @@ def test_media_power_unknown(monkeypatch):
     assert apps.media("next")["ok"] and u.keys == [(0xB0, 1), (0xB0, 3)]
     assert not apps.media("x")["ok"] and not apps.power("x")["ok"] and not apps.window("x")["ok"]
     assert apps.power("restart")["ok"] and ran[0][0][1:] == ["/r", "/t", "10"] and not ran[0][1].get("shell")
+    monkeypatch.setattr(apps, "_powershell", lambda c, *_: subprocess.CompletedProcess(c, 0, "", ""))
     assert apps.run_powershell("Get-Date") == {"ok": True, "exit_code": 0, "output": ""}
 
 

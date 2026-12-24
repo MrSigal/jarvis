@@ -14,12 +14,15 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 
 APP_NAME = "Sigi"
 APP_ID = "MrSigal.JARVIS"
 UPDATE_REPO = "MrSigal/jarvis"
 OS = platform.system()
+# before Windows 10 2004 a window can't be left out of captures: the call "works" but paints it black in them
+CAN_HIDE = not hasattr(sys, "getwindowsversion") or sys.getwindowsversion().build >= 19041
 FROZEN = bool(getattr(sys, "frozen", False))
 HERE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent.parent)
 BACKGROUND_START = "--background" in sys.argv
@@ -57,7 +60,13 @@ _SECRETS = re.compile(r"sk-ant-[\w\-]+|dpapi:[A-Za-z0-9+/=]+")
 
 
 class _SafeFormatter(logging.Formatter):
-    """Removes keys from the finished line, so tracebacks are covered too."""
+    """Removes keys from the finished line. A traceback keeps only its places and the kind of error: the message can hold
+    what he said, an address or a file name."""
+
+    def formatException(self, ei):
+        e = ei[1]
+        code = getattr(e, "winerror", None) or getattr(e, "errno", None) or ""
+        return f"Traceback:\n{''.join(traceback.format_tb(ei[2]))}{type(e).__name__} {code}".rstrip()
 
     def format(self, record):
         line = _SECRETS.sub("[key]", super().format(record))

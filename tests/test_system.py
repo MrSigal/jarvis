@@ -156,13 +156,10 @@ def test_tray(monkeypatch):
 
     class Icon:
         def __init__(self, name, img, title, menu):
-            made.update(menu=menu, icon=self, stopped=False)
+            made.update(menu=menu, icon=self)
 
         def run_detached(self):
             made["running"] = True
-
-        def stop(self):
-            made["stopped"] = True
     fake = types.SimpleNamespace(Icon=Icon, Menu=lambda *a: a, MenuItem=lambda text, fn, default=False: (text, fn))
     monkeypatch.setitem(sys.modules, "pystray", fake)
     monkeypatch.setattr(S, "_tray", None)
@@ -171,7 +168,7 @@ def test_tray(monkeypatch):
     assert [t for t, _ in made["menu"]] == ["הגדרות", "כתוב לסיגי", "יציאה"]
     for _, fn in made["menu"]:
         fn(made["icon"], None)
-    assert got == ["s", "w", "q"] and made["running"] and made["stopped"]
+    assert got == ["s", "w", "q"] and made["running"] and made["icon"].visible is False
 
 
 # ---------------------------------------------------------------- updates

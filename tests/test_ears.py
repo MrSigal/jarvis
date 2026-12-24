@@ -3,6 +3,7 @@ import sys
 import threading
 import time
 import types
+import urllib.request
 import wave
 from pathlib import Path
 
@@ -396,6 +397,44 @@ def test_follow_work(lab):
     assert follow(lab, "עצור", (OTHER * 0.15).astype(np.int16)) == [] and len(lab.google.calls) == n
 
 
+def test_far_talk_does_not_delay_the_answer(lab):
+    done = threading.Event()
+    lab.ears._heard_him(lab.ears.level_of(OTHER) * 10)
+    lab.sd.feed(quiet(0.4), np.tile(OTHER, 6))
+    t = threading.Thread(target=lab.ears.follow_work, args=(done, lambda text: None))
+    t.start()
+    while lab.sd.pos < 16000 * 1.5:
+        time.sleep(0.002)
+    at = lab.ears._n
+    done.set()
+    t.join(5)
+    assert not t.is_alive() and lab.ears._n - at < 15
+
+
+def test_speech_goes_through_one_encrypted_connection(monkeypatch):
+    httpx = pytest.importorskip("httpx")
+    import sigi.ears as mod
+    seen, answer = [], [200]
+
+    def server(request):
+        seen.append((str(request.url), request.content, request.headers["content-type"]))
+        return httpx.Response(answer[0], text='{"result":[]}')
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **k: real(transport=httpx.MockTransport(server)))
+    google = types.SimpleNamespace(obtain_transcription=lambda request, timeout: "theirs")
+    monkeypatch.setitem(sys.modules, "speech_recognition", types.ModuleType("speech_recognition"))
+    monkeypatch.setitem(sys.modules, "speech_recognition.recognizers", types.SimpleNamespace(google=google))
+    mod.keep_line_open()
+    mine = google.obtain_transcription
+    mod.keep_line_open()
+    assert google.obtain_transcription is mine                      # not one over the other
+    request = urllib.request.Request("http://www.google.com/x?lang=he-IL", data=b"flac", headers={"Content-Type": "audio/x-flac; rate=16000"})
+    assert mine(request, 8) == '{"result":[]}'
+    assert seen == [("https://www.google.com/x?lang=he-IL", b"flac", "audio/x-flac; rate=16000")]
+    answer[0] = 404
+    assert mine(request, 8) == "theirs"
+
+
 def test_follow_talk(lab):
     done, stopped = threading.Event(), []
     lab.sd.feed(quiet(1), CALL, quiet(2))
@@ -404,3 +443,94 @@ def test_follow_talk(lab):
     threading.Timer(0.5, done.set).start()
     assert lab.ears.follow_talk(done, lambda: stopped.append(1)) is False and stopped == [1]
     assert lab.google.calls == []
+
+
+def test_stop_does_not_wait_for_google(lab):
+    class Enough(Exception):
+        pass
+    off = threading.Event()
+
+    def check():
+        if off.is_set():
+            raise Enough
+    lab.ears.check, lab.google.delay, lab.google.say = check, 3, "תפתח"
+    lab.ui.state = lambda s: s == "thinking" and threading.Timer(0.1, off.set).start()
+    lab.sd.feed(quiet(0.5), OTHER, quiet(4))
+    with pytest.raises(Enough):
+        lab.ears.listen(5)
+    done, got = threading.Event(), []              # and while he works: his words are still on their way to Google
+    lab.google.say = "עצור"
+    lab.sd.feed(quiet(0.4), OTHER, quiet(1))
+    t = threading.Thread(target=lab.ears.follow_work, args=(done, got.append))
+    t.start()
+    while lab.sd.pos < len(lab.sd.script):
+        time.sleep(0.005)
+    lab.ears.halt.set()
+    done.set()
+    t.join(0.5)
+    assert not t.is_alive() and got == []
+
+
+def test_no_microphone_for_weeks_logs_once(monkeypatch):
+    from sigi import ears as E
+    said = []
+    monkeypatch.setattr(E.log, "warning", lambda *a, **k: said.append(a))
+    sd = FakeSD()
+    sd.no_device = True
+    m = E.Mic.__new__(E.Mic)
+    m.sd, m.lock, m.stream, m.trouble, m.changed, m.closed = sd, threading.Lock(), None, "", 0, False
+    for _ in range(50):
+        assert not m._open()
+    assert len(said) == 1
+
+
+def test_google_down_is_not_asked_to_be_repeated(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from sigi import ears as E
+    e = E.Ears.__new__(E.Ears)
+    e._stt, e.last_pcm, seen = ThreadPoolExecutor(1), np.zeros(1600, np.int16), []
+    e.check = lambda: None
+
+    def down(_):
+        raise OSError("blocked")
+    e._google = down
+    monkeypatch.setattr(E, "ui", types.SimpleNamespace(state=lambda s: seen.append(s), toast=lambda *a: seen.append("toast")))
+    assert e._final(None) is None
+    assert e.offline and seen == ["idle", "toast"]
+
+
+def test_a_spoken_stop_while_talking(lab):
+    word = OTHER[24000:24000 + 14400]
+    lab.ears._heard_him(lab.ears.level_of(word))
+
+    def during(sound, text):
+        done, got = threading.Event(), []
+        lab.google.say = text
+        lab.sd.feed(quiet(1), sound, quiet(1))
+        t = threading.Thread(target=lab.ears.follow_talk, args=(done, lambda: got.append("name"), got.append))
+        t.start()
+        while lab.sd.pos < len(lab.sd.script):
+            time.sleep(0.005)
+        time.sleep(0.05)
+        done.set()
+        t.join(5)
+        return got
+    assert during(word, "עצור") == ["עצור"]
+    assert during(word, "עצור את המכונית") == []
+    n = len(lab.google.calls)
+    assert during((word * 0.1).astype(np.int16), "עצור") == []       # far
+    assert len(lab.google.calls) == n
+
+
+def test_a_tv_does_not_keep_the_sentence_open(lab):
+    lab.google.say = "מה כתוב בחלון הזה"
+    tv = (np.resize(OTHER, 16000 * 30) * 0.4).astype(np.int16)
+    lab.sd.feed(tv)
+    assert wake(lab, 7) is None
+    lab.ears._heard_him(lab.ears.level_of(OTHER))
+    x = tv.copy()
+    x[:len(OTHER)] = np.clip(x[:len(OTHER)].astype(int) + OTHER, -32768, 32767)
+    lab.sd.feed(x)
+    lab.ears._keep = True
+    assert lab.ears.listen(5) == "מה כתוב בחלון הזה"
+    assert lab.sd.pos / 16000 < len(OTHER) / 16000 + 4

@@ -1,4 +1,5 @@
 """Windows bits around the assistant: tray icon, one copy at a time, start with Windows, hotkey, updates."""
+import contextlib
 import ctypes
 import hashlib
 import os
@@ -22,8 +23,8 @@ def _call(fn):
     """Run a callback from the tray / hotkey / signal without letting it kill that thread."""
     try:
         fn()
-    except Exception as e:
-        log.exception(f"callback: {e}")
+    except Exception:
+        log.exception("callback")
 
 
 # ------------------------------------------------------------------ tray
@@ -35,7 +36,7 @@ def start_tray(on_settings, on_write, on_quit):
         from PIL import Image
 
         def quit_(icon, item):
-            icon.stop()
+            remove_tray()
             _call(on_quit)
 
         icon = pystray.Icon("JARVIS", Image.open(str(HERE / "assets" / "jarvis.ico")), 'סיגי - מקשיב ל"היי סיגי"',
@@ -49,6 +50,12 @@ def start_tray(on_settings, on_write, on_quit):
     except Exception as e:
         log.warning(f"tray icon unavailable: {e}")
         return None
+
+
+def remove_tray():
+    """Take the icon away now, before os._exit: icon.stop() only asks for it, and a dead icon would stay by the clock."""
+    if _tray:
+        _call(lambda: setattr(_tray, "visible", False))
 
 
 # ------------------------------------------------------------------ one copy at a time
@@ -154,8 +161,9 @@ def set_start_with_windows(on):
         ps = (f"$ErrorActionPreference='Stop';$s=(New-Object -ComObject WScript.Shell).CreateShortcut({q(lnk)});"
               f"$s.TargetPath={q(target)};$s.Arguments={q(args)};$s.WorkingDirectory={q(folder)};"
               f"$s.IconLocation={q(icon)};$s.Save()")
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                           capture_output=True, timeout=20, creationflags=no_window())
+        exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        r = subprocess.run([str(exe), "-NoProfile", "-NonInteractive", "-Command", ps],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=20, creationflags=no_window())
         if r.returncode:
             log.warning(f"startup shortcut: {r.stderr[-300:]!r}")
         return r.returncode == 0
@@ -328,7 +336,7 @@ def check_update():
     except Exception as e:
         log.warning(f"update check: {e}")
         return {"ok": False, "current": VERSION, "latest": VERSION, "available": False,
-                "error": "לא הצלחתי לבדוק עדכונים"}
+                "error": "לא הצלחתי לבדוק אם יש עדכון. בדוק את האינטרנט ונסה שוב."}
 
 
 def _download(rel, dest):
@@ -372,8 +380,7 @@ def _exit_soon():
     def go():
         time.sleep(1.5)
         try:
-            if _tray:
-                _tray.stop()             # else a dead icon stays by the clock
+            remove_tray()
         finally:
             os._exit(0)
     threading.Thread(target=go, daemon=True).start()
@@ -384,20 +391,22 @@ def update_now():
     if OS != "Windows":
         return {"ok": False, "error": "העדכון עובד רק ב-Windows"}
     if not _updating.acquire(blocking=False):
-        return {"ok": False, "error": "העדכון כבר יורד"}
+        return {"ok": False, "error": "העדכון כבר בדרך."}
     folder, started = None, False
     try:
         info = check_update()
         if not info["ok"]:
             return {"ok": False, "error": info["error"]}
         if not info["available"]:
-            return {"ok": False, "error": "זו כבר הגרסה החדשה ביותר"}
+            return {"ok": False, "error": "זו הגרסה הכי חדשה."}
         for old in Path(tempfile.gettempdir()).glob("sigi-update-*"):
             shutil.rmtree(old, ignore_errors=True)
         # a new private folder: an installer loads DLLs lying next to it, so never run it from Downloads or Temp itself
         folder = Path(tempfile.mkdtemp(prefix="sigi-update-"))
         setup = folder / SETUP
         _download(info["installer"], setup)
+        with contextlib.suppress(Exception):     # PyInstaller's DLL folder is inherited; the installer must not load from it
+            _kernel32().SetDllDirectoryW(None)
         subprocess.Popen([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"],
                          creationflags=getattr(subprocess, "DETACHED_PROCESS", 0), env=_clean_env(), close_fds=True)
         log.info(f"updating {VERSION} -> {info['latest']}")
@@ -408,7 +417,7 @@ def update_now():
         log.warning(f"update: {e}")
         if folder:
             shutil.rmtree(folder, ignore_errors=True)
-        return {"ok": False, "error": "ההורדה נכשלה, אפשר לנסות שוב"}
+        return {"ok": False, "error": "העדכון לא הצליח. בדוק את האינטרנט ונסה שוב."}
     finally:
         if not started:
             _updating.release()

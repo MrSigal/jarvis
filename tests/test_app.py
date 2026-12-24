@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from sigi import app as A
+from sigi.brain import Consent
 from sigi.core import CFG, DEFAULTS
 from sigi.ears import Ears
 from sigi.voiceid import DENIED
@@ -61,7 +62,7 @@ class FakeEars:
         self.work = []
         done.wait(5)
 
-    def follow_talk(self, done, stop):
+    def follow_talk(self, done, stop, on_stop=None):
         if self.talk:
             self.talk = False
             stop()
@@ -74,9 +75,11 @@ class FakeBrain:
     def __init__(self):
         self.asked, self.answers, self.corrections = [], [], []
         self.error, self.ignored, self.guiding = "", False, False
+        self.marks, self.click_next = [], False
         self.stops, self.gate, self.running = 0, None, threading.Event()
+        self.consent = Consent()
 
-    def ask(self, text):
+    def ask(self, text, off=None):
         self.asked.append(text)
         self.ignored = False
         self.running.set()
@@ -106,7 +109,7 @@ class FakeVoice:
     def __init__(self):
         self.said, self.gate, self.stops, self.speaking = [], None, 0, threading.Event()
 
-    def say(self, text):
+    def say(self, text, off=None):
         self.said.append(text)
         self.speaking.set()
         if self.gate:
@@ -353,12 +356,16 @@ def test_settings_never_show_the_key(app):
 def test_save_settings(app, monkeypatch):
     api = A.Api(app)
     app.hotkey = types.SimpleNamespace(set=lambda c: c != "ctrl+alt+x")
-    monkeypatch.setattr(A, "check_key", lambda k: None if "good" in k else "לא")
+    monkeypatch.setattr(A, "check_key", lambda k: (True, None) if "good" in k else ("poor" in k, "לא"))
     assert api.save_settings({"daily_cap": 3})["ok"] and CFG["daily_cap"] == 3
     assert not api.save_settings({"model": "gpt"})["ok"]
     assert not api.save_settings({"hotkey": "ctrl+alt+x"})["ok"] and CFG["hotkey"] == DEFAULTS["hotkey"]
     assert not api.save_settings({"anthropic_api_key": "sk-ant-bad"})["ok"] and not CFG["anthropic_api_key"]
+    assert api.save_settings({"anthropic_api_key": "sk-ant-poor"}) == {"ok": False, "error": "לא"}        # no credit yet
+    assert CFG["anthropic_api_key"] == "sk-ant-poor"
     assert api.save_settings({"anthropic_api_key": "sk-ant-good"})["ok"]
+    monkeypatch.setattr(A, "save_config", lambda: False)
+    assert not api.save_settings({"daily_cap": 9})["ok"] and CFG["daily_cap"] == 3
     assert not api.save_settings({"only_my_voice": True})["ok"]
 
 
@@ -376,8 +383,9 @@ def test_enroll_runs_on_the_loop_thread(app, monkeypatch):
 
 
 def test_update_answer_fits_the_page(app, monkeypatch):
-    monkeypatch.setattr(A.system, "check_update", lambda: {"ok": True, "latest": "11.0", "available": False})
-    assert A.Api(app).check_update()["version"] == ""
+    monkeypatch.setattr(A.system, "check_update", lambda: {"ok": True, "latest": "11.2", "available": True})
+    r = A.Api(app).check_update()
+    assert (r["ok"], r["available"], r["latest"]) == (True, True, "11.2")      # the names hud.html reads
 
 
 def test_public_api_is_the_contract(app):
@@ -400,3 +408,86 @@ def test_real_signatures_match():
     assert all(hasattr(screen, n) for n in ("picture", "at", "act", "release"))
     inspect.signature(Ears.follow_work).bind(None, None, None)
     inspect.signature(system.start_tray).bind(None, None, None)
+
+
+# ------------------------------------------------------------------ permission
+def test_a_yes_from_the_television_is_not_his(app):
+    for pcm, ok in ((np.full(16000, 420, np.int16), False), (LOUD, True)):
+        app.ears.last_pcm = pcm
+        assert app.meant_for_me("כן", 1000.0, False) is ok
+        assert app.meant_for_me("ועכשיו תפתח את הקובץ", 1000.0, False)        # other words: as before
+
+
+def test_yes_before_the_question_and_another_command_cancel(app):
+    app.brain.consent.ask_for("run_powershell", {"command": "del x", "explain": "ימחק"})
+    app.heard_working("סיגי כן")
+    assert app.late.empty() and app.brain.consent.pending
+    app.do("תגביר")
+    assert app.brain.consent.pending is None
+
+
+def test_the_real_command_is_shown_but_not_read_aloud(app, ui):
+    app.brain.answers = ["אבדוק משהו. להמשיך?"]
+    app.brain.consent.ask_for("run_powershell", {"command": "del \u202e  x" + "y" * 400, "explain": "אבדוק"})
+    app.think("תבדוק")
+    shown = next(c[2] for c in ui.calls if c[0] == "say")
+    assert "del x" in shown and "\u202e" not in shown and "ועוד" in shown
+    assert app.speaker.said == ["אבדוק משהו. להמשיך?"]
+
+
+def steps(app, monkeypatch, what, click_next=True):
+    """The first answer draws; watch() says what happened to that mark."""
+    from sigi.screen import screen
+    ask = app.brain.ask
+
+    def draws(text, off=None):
+        a, first = ask(text), len(app.brain.asked) == 1
+        app.brain.marks, app.brain.click_next, app.brain.guiding = [{"kind": "circle"}] if first else [], click_next, first
+        return a
+    monkeypatch.setattr(app.brain, "ask", draws)
+    monkeypatch.setattr(screen, "watch", lambda marks, alive, sec: time.sleep(0.1) or what)
+
+
+def test_his_click_brings_the_next_step(app, monkeypatch):
+    from sigi.brain import CLICKED
+    steps(app, monkeypatch, "click")
+    app.brain.answers, app.ears.wakes, app.ears.script = ["לחץ כאן.", "זהו."], ["איך מחליפים סיסמה"], ["wait", "תודה"]
+    app.turn()
+    assert app.brain.asked == ["איך מחליפים סיסמה", CLICKED] and app.speaker.said == ["לחץ כאן.", "זהו."]
+
+
+def test_his_click_after_a_written_question(app, monkeypatch):
+    from sigi.brain import CLICKED
+    steps(app, monkeypatch, "click")
+    app.typed("איך מחליפים סיסמה")
+    app.turn()
+    app.turn()
+    assert app.brain.asked[1:] == [CLICKED]
+
+
+@pytest.mark.parametrize("what, click_next", [("moved", True), ("click", False), (None, True)])
+def test_marks_leave_without_a_next_step(app, monkeypatch, what, click_next):
+    steps(app, monkeypatch, what, click_next)
+    app.think("איפה ההגדרות")
+    time.sleep(0.9)
+    assert app.late.empty() and app.text_q.empty() and bool(app.brain.marks) == (what is None)
+
+
+def test_other_talk_does_not_shorten_the_guide(app):
+    app.follow, app.overheard, app.brain.answers = A.GUIDE, True, ["IGNORE"]
+    assert app.think("מה יש לאכול היום") is False and app.follow == A.GUIDE
+
+
+@pytest.mark.parametrize("answer,stops", [("הנה מה שמצאתי בחלון", 1), ("אפשר ללחוץ על עצור למעלה", 0)])
+def test_stop_word_while_talking_but_not_his_own_voice(app, answer, stops):
+    app.brain.answers = [answer]
+    app.brain.consent = types.SimpleNamespace(command=lambda: "")
+
+    def follow(done, stop, on_stop):
+        on_stop("עצור")
+        done.wait(5)
+        return False
+    app.ears.follow_talk = follow
+    app.speaker.say = lambda *a: time.sleep(0.2)
+    assert app.think("מה כתוב שם")
+    assert app.speaker.stops == stops and app.stopped.is_set() == bool(stops)

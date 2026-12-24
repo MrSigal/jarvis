@@ -13,7 +13,7 @@ import time
 from collections import deque
 from io import BytesIO
 
-from sigi.core import APP_NAME, HERE, OS, log
+from sigi.core import APP_NAME, CAN_HIDE, DATA_DIR, HERE, OS, log
 
 WIDE, TALL = 720, 260                       # the box with its shadow; the picture behind it is always this big
 SHEET = (430, 660)                          # settings
@@ -35,6 +35,8 @@ class UI:
         self._hidden = False
         self._h = self._spot = self._area = self._placed = self._last_view = None
         self._last_level = -1.0
+        self._dark = False
+        self._low, self._height = False, 100            # the box is at the bottom; its height now
         self._pending, self._busy, self._worker = deque(), False, None
         self._queue = threading.Condition()
         self._lock = threading.RLock()      # one change of the window at a time (each page call has its own thread)
@@ -71,7 +73,7 @@ class UI:
             try:
                 self.window.run_js(code)                            # returns when the page has run it
             except Exception as e:
-                log.warning(f"page: {type(e).__name__}: {e}")
+                log.warning(f"page: {type(e).__name__}")            # the message may quote what is written in the box
 
     def _sent(self, timeout):
         """Wait (shortly) until the page has everything."""
@@ -113,7 +115,8 @@ class UI:
             u, P, I = ctypes.WinDLL("user32"), ctypes.c_void_p, ctypes.c_int
             for name, res, args in (
                     ("GetForegroundWindow", P, []), ("GetShellWindow", P, []), ("FindWindowW", P, [w.LPCWSTR, w.LPCWSTR]),
-                    ("SetForegroundWindow", w.BOOL, [P]), ("IsWindow", w.BOOL, [P]), ("IsWindowVisible", w.BOOL, [P]),
+                    ("SetForegroundWindow", w.BOOL, [P]), ("IsWindow", w.BOOL, [P]), ("IsHungAppWindow", w.BOOL, [P]),
+                    ("SetProcessDPIAware", w.BOOL, []), ("IsWindowVisible", w.BOOL, [P]),
                     ("GetWindowTextLengthW", I, [P]), ("GetClassNameW", I, [P, w.LPWSTR, I]),
                     ("GetWindowThreadProcessId", w.DWORD, [P, P]), ("AttachThreadInput", w.BOOL, [w.DWORD, w.DWORD, w.BOOL]),
                     ("MonitorFromPoint", P, [w.POINT, w.DWORD]), ("MonitorFromWindow", P, [P, w.DWORD]),
@@ -125,6 +128,11 @@ class UI:
                     ("GetWindowLongPtrW", ctypes.c_ssize_t, [P, I]),
                     ("SetWindowLongPtrW", ctypes.c_ssize_t, [P, I, ctypes.c_ssize_t]),
                     ("GetDC", P, [P]), ("ReleaseDC", I, [P, P]),
+                    # used by sigi.apps
+                    ("IsWindowEnabled", w.BOOL, [P]), ("IsIconic", w.BOOL, [P]), ("GetWindow", P, [P, w.UINT]),
+                    ("InternalGetWindowText", I, [P, w.LPWSTR, I]), ("ShowWindowAsync", w.BOOL, [P, I]),
+                    ("PostMessageW", w.BOOL, [P, w.UINT, w.WPARAM, w.LPARAM]), ("LockWorkStation", w.BOOL, []),
+                    ("keybd_event", None, [w.BYTE, w.BYTE, w.DWORD, ctypes.c_size_t]),
                     ("GetDpiForWindow", w.UINT, [P]), ("GetDpiForSystem", w.UINT, []),
                     ("SetThreadDpiAwarenessContext", P, [P])):
                 f = getattr(u, name, None)                          # the DPI ones are missing before Windows 10 1607
@@ -142,7 +150,7 @@ class UI:
             for name, res, args in (
                     ("CreateRoundRectRgn", P, [I] * 6), ("CreateCompatibleDC", P, [P]), ("DeleteDC", w.BOOL, [P]),
                     ("CreateDIBSection", P, [P, P, w.UINT, P, P, w.DWORD]), ("SelectObject", P, [P, P]),
-                    ("DeleteObject", w.BOOL, [P]), ("SetStretchBltMode", I, [P, I]),
+                    ("DeleteObject", w.BOOL, [P]), ("GdiFlush", w.BOOL, []),
                     ("StretchBlt", w.BOOL, [P, I, I, I, I, P, I, I, I, I, w.DWORD])):
                 f = getattr(g, name)
                 f.restype, f.argtypes = res, args
@@ -228,12 +236,14 @@ class UI:
         front = u.GetForegroundWindow()
         if front == h or not front:
             return
-        a, b = u.GetWindowThreadProcessId(front, None), u.GetWindowThreadProcessId(h, None)
-        if a and a != b and u.AttachThreadInput(b, a, True):        # Windows refused: we weren't the last to get input
+        # Windows refused: we weren't the last to get input. It judges the calling thread, so this one joins the front window's
+        # input for a moment (never a hung one's: that would hang us too)
+        a, me = u.GetWindowThreadProcessId(front, None), threading.get_native_id()
+        if a and a != me and not u.IsHungAppWindow(front) and u.AttachThreadInput(me, a, True):
             try:
                 u.SetForegroundWindow(h)
             finally:
-                u.AttachThreadInput(b, a, False)
+                u.AttachThreadInput(me, a, False)
 
     # ------------------------------------------------------------------ placing the box
     def _screen_in_use(self):
@@ -272,15 +282,30 @@ class UI:
         return ((get() if get else 0) or 96) / 96
 
     @staticmethod
-    def place(mode, height, area):
-        """Where the window goes: (x, y, width, height). Pure."""
+    def place(mode, height, area, low=False):
+        """Where the window goes: (x, y, width, height). low = at the bottom edge. Pure."""
         l, t, r, b, k = area
         if mode == "sheet":
             w, h, y = round(SHEET[0] * k), min(round(SHEET[1] * k), b - t), round(40 * k)
             y = t + min(y, max(0, b - t - h))
         else:
             w, h, y = round(WIDE * k), round(max(60, min(TALL, int(height or 100))) * k), t
+            y = b - max(h, round(176 * k)) if low else t            # up to three lines grow without moving the top
         return (l + r - w) // 2, y, w, h
+
+    def make_way(self, marks):
+        """He can't see or click what the box covers (tabs, the address bar): while marks are there it waits at the bottom."""
+        if self.shape_now not in ("strip", "type") or not self._area:
+            return
+
+        def covers(low):
+            x, y, w, h = self.place("strip", max(150, self._height), self._area, low)      # the answer makes it taller
+            return any(m["x"] < x + w and x < m["x"] + m["w"] and m["y"] < y + h and y < m["y"] + m["h"] for m in marks)
+        with self._lock:
+            low = covers(False) and not covers(True)
+            if low != self._low:
+                self._low = low
+                self.shape(self.shape_now, self._height)
 
     def dress(self):
         """Once, when the window exists: off the taskbar, no frame, not in screenshots, parked outside the screen."""
@@ -293,7 +318,7 @@ class UI:
                 u.ShowWindow(h, 0)                                  # the taskbar notices the new style only this way
                 u.SetWindowLongPtrW(h, GWL_EXSTYLE, u.GetWindowLongPtrW(h, GWL_EXSTYLE) & ~APPWINDOW | TOOLWINDOW | NOACTIVATE)
                 if not os.environ.get("SIGI_VISIBLE"):              # (the build server photographs it)
-                    self.unseen = bool(u.SetWindowDisplayAffinity(h, 0x11))
+                    self.unseen = CAN_HIDE and bool(u.SetWindowDisplayAffinity(h, 0x11))
                     if not self.unseen:                             # before Windows 10 2004: plain and slightly see-through
                         log.info("no live glass on this Windows")
                         u.SetWindowLongPtrW(h, GWL_EXSTYLE, u.GetWindowLongPtrW(h, GWL_EXSTYLE) | LAYERED)
@@ -324,7 +349,10 @@ class UI:
         if OS != "Windows" or not self.hwnd():
             self.shape_now = mode
             return
+        self._asked = mine = object()
         with self._lock:
+            if self._asked is not mine:                             # a newer call came while this one waited
+                return
             try:
                 with self._physical():
                     self._shape(mode, height)
@@ -339,6 +367,7 @@ class UI:
         self._track()
         typing, typed = mode in ("type", "sheet"), was in ("type", "sheet")
         if mode == "off":
+            self._low = False
             self._placed = self._last_view = None
             self._last_level = -1.0
             self.give_back()
@@ -347,13 +376,14 @@ class UI:
             return
         if was == "off" or not self._area:
             self._area = self._screen_in_use()
-        spot = self.place(mode, height, self._area)
+        self._height = int(height or 100)
+        spot = self.place(mode, height, self._area, self._low)
         if (mode, spot) == self._placed:
             return
         self._placed = (mode, spot)
         if mode != "sheet":
-            self._spot = (spot[0], spot[1], self._area[4])
-            if was in ("off", "sheet"):
+            old, self._spot = self._spot, (spot[0], spot[1], self._area[4])
+            if was in ("off", "sheet") or old != self._spot:
                 try:
                     self._see_through(always=True)                  # the glass is ready before anyone sees it
                     self._sent(0.08)
@@ -391,11 +421,12 @@ class UI:
 
     # ------------------------------------------------------------------ glass
     def _grab(self, x, y, k):
-        """The screen behind the box as a WIDE x TALL picture. Copies only that part (ImageGrab copies all screens)."""
+        """The screen behind the box, pixel for pixel: the page shows it around the glass, where any softness would be seen.
+        Copies only that part (ImageGrab copies all screens)."""
         import ctypes
         from PIL import Image
-        u, g = self.u32(), self._gdi()
-        head = (ctypes.c_uint32 * 10)(40, WIDE, (-TALL) & 0xFFFFFFFF, 1 | 32 << 16)      # BITMAPINFOHEADER, top row first
+        u, g, w, h = self.u32(), self._gdi(), round(WIDE * k), round(TALL * k)
+        head = (ctypes.c_uint32 * 10)(40, w, (-h) & 0xFFFFFFFF, 1 | 32 << 16)      # BITMAPINFOHEADER, top row first
         bits, dc = ctypes.c_void_p(), u.GetDC(None)
         mem = bmp = old = None
         try:
@@ -404,10 +435,10 @@ class UI:
             if not mem or not bmp:
                 raise OSError("no bitmap")
             old = g.SelectObject(mem, bmp)
-            g.SetStretchBltMode(mem, 4)
-            if not g.StretchBlt(mem, 0, 0, WIDE, TALL, dc, x, y, round(WIDE * k), round(TALL * k), 0xCC0020):
+            if not g.StretchBlt(mem, 0, 0, w, h, dc, x, y, w, h, 0xCC0020):
                 raise OSError("the screen can't be copied now")     # locked, or an administrator prompt
-            return Image.frombytes("RGB", (WIDE, TALL), ctypes.string_at(bits, WIDE * TALL * 4), "raw", "BGRX")
+            g.GdiFlush()
+            return Image.frombytes("RGB", (w, h), ctypes.string_at(bits, w * h * 4), "raw", "BGRX")
         finally:
             if old:
                 g.SelectObject(mem, old)
@@ -421,17 +452,17 @@ class UI:
         """Send the page what is behind it, if that changed. The page blurs it, and that is the glass."""
         from PIL import ImageChops, ImageStat
         img = self._grab(*self._spot)
-        small = img.convert("L").reduce(10)
+        small = img.convert("L").reduce(max(1, img.width // 72))
         last = self._last_view
         if not always and last is not None and ImageChops.difference(small, last).getextrema()[1] < 6:
             return False
         self._last_view = small
-        dark = ImageStat.Stat(small.crop((0, 0, WIDE // 10, 12))).mean[0] < 120
+        dark = self._dark = ImageStat.Stat(small.crop((0, 0, small.width, small.height // 2))).mean[0] < (135 if self._dark else 105)
         if not self.unseen and not os.environ.get("SIGI_VISIBLE"):
             self.js("behind", None, dark)                           # the plain look only needs to know light or dark
             return True
         buf = BytesIO()
-        img.save(buf, format="JPEG", quality=80)
+        img.save(buf, format="JPEG", quality=90, subsampling=0)
         self.js("behind", base64.b64encode(buf.getvalue()).decode(), dark)
         return True
 
@@ -470,6 +501,7 @@ class UI:
         import webview
         if OS == "Windows":
             try:
+                self.u32().SetProcessDPIAware()                     # pywebview does it too late: the tray icon has a window by then
                 self._track()                                       # so the keyboard can go back after the start
             except Exception as e:
                 log.warning(f"window: {e}")
@@ -483,7 +515,12 @@ class UI:
     def start(self, func=None):
         """Runs the window until it is closed; func runs next to it in its own thread."""
         import webview
-        webview.start(func, debug=False)
+        if OS == "Windows":
+            from webview.platforms import winforms
+            if not winforms.is_chromium:                            # the old Explorer engine can't show the page at all
+                raise RuntimeError("WebView2 is missing")
+        # one folder for the browser's files: by default each start leaves a new one in Temp
+        webview.start(func, debug=False, storage_path=str(DATA_DIR / "webview"))
 
 
 ui = UI()

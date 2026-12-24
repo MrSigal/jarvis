@@ -30,13 +30,13 @@ MARGIN = int(RATE * 0.06)       # never write closer than this to the play head
 PREBUFFER = int(RATE * 0.25)    # speech in hand before playing starts
 FIRST_WAIT, STALL_WAIT = 6.0, 4.0
 OFFLINE_PAUSE = 10.0            # after a failure, answers are text only for a moment instead of waiting each time
-SAMPLE = "שלום, ככה זה נשמע."
+SAMPLE = "היי, אני סיגי. זה הקול שלי."
 
 
 # ---------------------------------------------------------------- text
 _HE = "\u05d0-\u05ea"
 _NUM = r"\d+(?:\.\d+)?"
-_MONEY = {"₪": "שקלים", "$": "דולר", "€": "אירו", "£": "ליש\"ט"}
+_MONEY = {"₪": "שקלים", "$": "דולר", "€": "אירו", "£": "פאונד"}
 _RULES = [(re.compile(p, f), r) for p, r, f in (
     (r"```.*?(?:```|\Z)", "\n", re.S),                                   # code is never read out
     (r"!?\[([^\]]*)\]\([^)]*\)", r"\1", 0),                              # [text](link)
@@ -221,6 +221,7 @@ class Speaker:
         self._lock = threading.Lock()                    # one answer at a time
         self._gen = 0                                    # stop() raises it; older answers end
         self._cache = OrderedDict()
+        self._tidy = threading.Timer(300, self._cache.clear)
         self._quiet_until = 0.0
         self._warm_at = 0.0
         self._connector = None
@@ -236,9 +237,10 @@ class Speaker:
         """True while her voice is coming out of the speakers."""
         return self._speaking
 
-    def say(self, text):
-        """Reads the text out and returns when it ends. False if it stayed silent (off, offline, no speakers)."""
-        return self._run(text, CFG.get("voice")) if CFG.get("speak", True) else False
+    def say(self, text, off=None):
+        """Reads the text out and returns when it ends. False if it stayed silent (off, offline, no speakers).
+        off(): was it cancelled already? (a stop() that came before this call)"""
+        return self._run(text, CFG.get("voice"), off) if CFG.get("speak", True) else False
 
     def preview(self, voice):
         """A short sample of a voice, for the settings page."""
@@ -259,10 +261,10 @@ class Speaker:
             asyncio.run_coroutine_threadsafe(self._knock(), self._loop)
 
     # ---- one answer
-    def _run(self, text, voice):
-        gen = self._gen
+    def _run(self, text, voice, off=None):
+        gen = self._gen                                  # first this, then off(): no stop falls in between
         pieces = split(clean(text))
-        if not pieces:
+        if not pieces or (off and off()):
             return False
         with self._lock:
             feeds = []
@@ -289,6 +291,10 @@ class Speaker:
                     self._silence()
                     self._speaking = False
                 self.warm()
+                self._tidy.cancel()                      # after 5 quiet minutes no answer stays in memory
+                self._tidy = threading.Timer(300, self._cache.clear)
+                self._tidy.daemon = True
+                self._tidy.start()
 
     def _play(self, feeds, gen):
         chars = sum(len(f.text) + 8 * sum(c.isdigit() for c in f.text) for f in feeds)

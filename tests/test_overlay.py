@@ -235,3 +235,18 @@ def test_failures_stay_inside_and_give_up(windows):
     assert v._thread is None and not windows["user32"].open
     with pytest.raises(RuntimeError):
         o.selftest(0)
+
+
+def test_a_mark_that_stays_is_not_drawn_again(windows):
+    v = o.Overlay()
+    a, b = {"kind": "circle", **TARGET}, {"kind": "circle", "x": 1400, "y": 800, "w": 60, "h": 30}
+    v.draw([a])
+    wait(lambda: v._groups and v._groups[0].pieces[0].k >= 1)
+    first = v._groups[0].pieces[0]
+    v.draw([a, b])
+    wait(lambda: len(v._groups) == 1 and len(v._groups[0].pieces) == 2)
+    assert v._groups[0].pieces[0] is first and first.k == 1 and windows["user32"].made == 2
+    v.clear()
+    wait(lambda: not v._groups)
+    v.close()
+    assert v.fault is None and not windows["user32"].open

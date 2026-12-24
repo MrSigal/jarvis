@@ -30,6 +30,9 @@ class FakeScreen:
     def at(self, c):
         return round(c[0] * 2) + 100, round(c[1] * 2)
 
+    def target(self, x, y, w, h, snap=True):
+        return (*self.at((x - w / 2, y - h / 2)), round(w * 2), round(h * 2))
+
     def release(self):
         self.held = False
 
@@ -306,6 +309,32 @@ def test_old_pictures_are_dropped_together_with_thinking(make):
             assert z[:len(a)] == a
 
 
+@pytest.mark.parametrize("answer, spoken", [("OK", ""), ("OK.\n\nהשיר מתנגן.", "השיר מתנגן."), ("**OK**", ""), ("IGNORE - זה לא אליי", "")])
+def test_code_words_are_never_read_aloud(make, answer, spoken):
+    b, _ = make([say(answer)])
+    assert b.ask("משהו") == spoken and b.ignored == answer.startswith("IGNORE")
+
+
+def test_a_long_plan_still_reads_the_cache(make):
+    b, s = make([tool("key", {"text": "a"})] * 15, [say("OK")])
+    b.ask("משהו")
+    before, after = (r["messages"] for r in s.requests)
+    assert before[0]["content"][-1]["cache_control"] and after[0] == before[0] and after[-1]["content"][-1]["cache_control"]
+
+
+def test_going_round_in_circles_is_pointed_out(make):
+    click = [tool("left_click", {"coordinate": [5, 5]})]
+    b, s = make(click, click, click, [say("הכפתור לא מגיב.")])
+    assert b.ask("תלחץ") == "הכפתור לא מגיב."
+    assert ["3 פעמים" in json.dumps(r, ensure_ascii=False) for r in s.requests] == [False, False, False, True]
+
+
+def test_spaces_in_an_address(make):
+    b, _ = make([tool("open_website", {"url": "https://www.youtube.com/results?search_query=עומר אדם"}, False)], [say("OK")])
+    b.ask("תפתח שיר")
+    assert B.apps.calls == [("open_website", ("https://www.youtube.com/results?search_query=עומר%20אדם",))]
+
+
 def test_limits(make, monkeypatch):
     b, s = make(*[[tool("key", {"text": "a"})]] * 5)
     monkeypatch.setattr(B, "MAX_STEPS", 3)
@@ -329,6 +358,16 @@ def test_idle_and_model_change_start_over(make, monkeypatch):
     b.ask("רביעי")
     assert [len(r["messages"]) for r in s.requests] == [1, 3, 1, 1]
     assert s.requests[3]["model"] == "claude-sonnet-5-6"
+
+
+def test_talk_leaves_the_memory_by_itself(make, monkeypatch):
+    monkeypatch.setattr(B, "IDLE", 0.3)
+    b, s = make([tool("power", {"action": "shutdown"}, on_screen=False)])
+    b.ask("תכבה את המחשב")
+    B.screen.seen = "his screen"
+    assert b.history and b.consent.pending
+    time.sleep(0.6)
+    assert not b.history and b.consent.pending is None and B.screen.seen is None
 
 
 @pytest.mark.parametrize("answer, kind", [
@@ -385,6 +424,50 @@ def test_spend_file(make, tmp_path):
     assert B.Spend().today() == 0
 
 
+def test_every_token_is_counted_once_even_when_stopped(make):
+    use = {"input_tokens": 100, "cache_creation_input_tokens": 4000, "cache_read_input_tokens": 9000, "output_tokens": 1}
+    prompt = (100 * .1 + 4000 * .125 + 9000 * .01) / 1e6
+    seen = []
+
+    def hang(n):
+        c = sse([say("x" * 3000), say("b")], n, usage=use)
+        yield from c[:4]
+        time.sleep(0.3)
+        seen.append(B.Spend().today())                  # already on the disk while the answer is being written
+        yield from c[4:]
+    b, _ = make(lambda n: sse([say("כן.")], n, usage=use), hang)
+    b.ask("משהו")
+    assert abs(B.SPEND.today() - prompt - 50 * .5e-6) < 1e-12
+    later(0.15, b.stop)
+    assert b.ask("עוד") == ""
+    time.sleep(0.5)
+    assert seen[0] > 2 * prompt
+    assert abs(B.SPEND.today() - 2 * prompt - (50 + 1000) * .5e-6) < 1e-8
+
+
+def test_new_day_starts_from_zero(make, monkeypatch):
+    B.SPEND.add("claude-sonnet-5-6", {"output_tokens": 200_000})
+    assert B.SPEND.over() and B.Spend().over()          # also after a restart
+
+    class Tomorrow(B.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz) + B_DAY
+    B_DAY = __import__("datetime").timedelta(days=1)
+    monkeypatch.setattr(B, "datetime", Tomorrow)
+    assert not B.SPEND.over() and B.SPEND.today() == 0
+    B.SPEND.add("claude-haiku-5-5", {"output_tokens": 1000})
+    assert abs(B.SPEND.today() - 0.0005) < 1e-12
+
+
+def test_no_second_picture_after_a_screenshot(make):
+    b, s = make([tool("left_click", {"coordinate": [1, 1]}), tool("screenshot")], [say("OK")])
+    act = B.screen.act
+    B.screen.act = lambda name, a: [dict(PIC)] if name == "screenshot" else act(name, a)
+    b.ask("תלחץ")
+    assert [pictures(r) for r in s.requests] == [1, 2]
+
+
 def test_nothing_private_in_the_log(make, caplog):
     B.log.propagate = True
     b, _ = make([tool("type", {"text": "סודי"}), tool("open_app", {"name": "פרטי"}, False)], [say("OK")])
@@ -399,3 +482,29 @@ def test_real_client_is_built_once_per_key(make, monkeypatch):
     assert b._client() is one and one.max_retries == 0
     monkeypatch.setitem(B.CFG, "anthropic_api_key", "sk-ant-other")
     assert b._client() is not one
+
+
+def test_marks_add_up_leave_before_an_action_and_survive_other_talk(make):
+    def draw(x, **k):
+        return tool("draw_on_screen", {"kind": "circle", "x": x, "y": 40, "w": 20, "h": 20, **k}, False)
+    b, _ = make([draw(50)], [draw(90, click_next=True), say("שני הכפתורים האלה.")], [say("IGNORE")],
+                [draw(50), tool("left_click", {"coordinate": [5, 5]})], [say("OK")])
+    b.ask("איפה הכפתורים?")
+    marks = b.marks
+    assert [m["x"] for m in marks] == [180, 260] and b.click_next and b.guiding
+    assert ("make_way", (marks,)) in B.ui.calls
+    b.ask("אמא, מה יש לאכול")
+    assert b.ignored and b.guiding and b.click_next and b.marks == marks and b.marks is not marks
+    assert B.overlay.calls[-2] == ("draw", (marks,))                            # (the last one hides the cursor)
+    b.ask("תלחץ אתה")
+    assert not b.marks and not b.click_next and not b.guiding
+
+
+def test_locked_screen_is_told_to_claude(monkeypatch):
+    class Locked:
+        def picture(self, img=None):
+            raise RuntimeError("locked")
+    monkeypatch.setattr(B, "screen", Locked())
+    B.STOP.clear()
+    out = B.Brain()._picture()
+    assert out[0]["type"] == "text" and "נעול" in out[0]["text"]
