@@ -71,7 +71,7 @@ jobs:
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { throw "self-test failed (exit $($p.ExitCode))" }
 
-      - name: Photograph the bubble
+      - name: Photograph the glass box
         shell: pwsh
         continue-on-error: true
         run: |
@@ -80,8 +80,8 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           function Photo($name) {
-            $i = New-Object System.Drawing.Bitmap 460,700
-            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Width-460,$b.Height-700,0,0,$i.Size)
+            $i = New-Object System.Drawing.Bitmap 760,360
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen([int](($b.Width-760)/2),0,0,0,$i.Size)
             $i.Save("$PWD\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
             "PHOTO $name " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\$name.jpg"))
           }
@@ -92,7 +92,7 @@ jobs:
           Start-Sleep 1
           Photo strip
           Start-Sleep 8
-          Photo circle
+          Photo gone
           Get-Content "$env:APPDATA\JARVIS\jarvis.log" -Tail 40
           Stop-Process -Id $p.Id -Force
 

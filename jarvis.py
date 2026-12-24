@@ -285,13 +285,14 @@ class UI:
             except Exception:
                 pass
 
-    # Sigi is only a small bubble floating above everything: a circle at rest, a short strip while something happens.
-    shape_now, hidden_for, prev = "dot", False, None
+    # Sigi has no window at rest. When called, a glass text box comes up at the top of the screen, and leaves when done.
+    shape_now, prev, unseen, _spot, _last_view = "off", None, False, None, None
+    WIDE, TALL = 720, 260                       # the strip with its shadow; the picture behind it is always this big
 
     @staticmethod
     def u32():
         import ctypes
-        from ctypes import wintypes as w
+        import ctypes.wintypes as w
         u = getattr(UI, "_u32", None)
         if u is None:
             u = ctypes.WinDLL("user32")
@@ -319,7 +320,7 @@ class UI:
         return self._h
 
     def rect(self):
-        """(left, top, right, bottom) of the bubble on the screen, or None."""
+        """(left, top, right, bottom) of the window on the screen, or None."""
         try:
             import ctypes
             from ctypes import wintypes
@@ -350,57 +351,80 @@ class UI:
             u, h = self.u32(), self.hwnd()
             u.SetWindowLongPtrW(h, -20, u.GetWindowLongPtrW(h, -20) & ~0x40000 | 0x80 | 0x08000000)   # TOOLWINDOW | NOACTIVATE
             if not os.environ.get("SIGI_VISIBLE"):                  # (the build server photographs him)
-                u.SetWindowDisplayAffinity(h, 0x11)                 # so he sees what is behind him
+                self.unseen = bool(u.SetWindowDisplayAffinity(h, 0x11))      # so he sees what is behind him
             import ctypes
             dwm, off, square = ctypes.WinDLL("dwmapi"), ctypes.c_int(1), ctypes.c_int(1)
             dwm.DwmSetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
-            dwm.DwmSetWindowAttribute(h, 2, ctypes.byref(off), 4)      # no window frame drawn around the round shape
+            dwm.DwmSetWindowAttribute(h, 2, ctypes.byref(off), 4)      # no window frame: the glass draws its own edge
             dwm.DwmSetWindowAttribute(h, 33, ctypes.byref(square), 4)
-            self.shape("dot")
+            self.shape("off")
+            threading.Thread(target=self._glass_loop, daemon=True).start()
         except Exception:
-            log.exception("bubble")
+            log.exception("window")
 
-    def shape(self, mode, height=76):
+    def _see_through(self, always=False):
+        """Send the page what is on the screen behind it; the page blurs it, and that is the glass."""
+        import base64
+        import numpy as np
+        from PIL import ImageGrab
+        x, y, k = self._spot
+        img = ImageGrab.grab(bbox=(x, y, x + round(self.WIDE * k), y + round(self.TALL * k)), all_screens=True).convert("RGB")
+        small = np.asarray(img.resize((72, 26)).convert("L"), dtype=np.int16)
+        if not always and self._last_view is not None and np.abs(small - self._last_view).max() < 6:
+            return
+        self._last_view = small
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        self.js("behind", base64.b64encode(buf.getvalue()).decode(), bool(small[:12].mean() < 120))
+
+    def _glass_loop(self):
+        while True:
+            time.sleep(0.12)
+            if self.shape_now in ("strip", "type") and self.unseen and getattr(self, "visible", True):
+                try:
+                    self._see_through()
+                except Exception as e:
+                    log.warning(f"glass: {e}")
+                    time.sleep(2)
+
+    def shape(self, mode, height=100):
+        """off = nowhere to be seen; strip / type = the glass box at the top; sheet = settings."""
         if OS != "Windows":
             return
         import ctypes
+        import ctypes.wintypes
         u, h = self.u32(), self.hwnd()
-        k = (u.GetDpiForWindow(h) or 96) / 96
+        was, self.shape_now = self.shape_now, mode
+        if mode == "off":                                          # parked outside the screen, so it comes back at once
+            u.SetWindowPos(h, None, -6000, 0, self.WIDE, 100, 0x4 | 0x10)
+            return
+        k = (u.GetDpiForSystem() or 96) / 96
+        if was in ("off", "sheet") or not self._spot:              # the screen he works on now
+            r = ctypes.wintypes.RECT()
+            u.GetWindowRect(self.prev or 0, ctypes.byref(r))
+            self._area = self._work((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+        l, top, r_, b = self._area
         big = mode == "sheet"
-        w_, h_ = {"dot": (76, 76), "sheet": (430, 660)}.get(mode, (360, max(76, min(190, int(height)))))
-        dot, w, t = round(76 * k), round(w_ * k), round(h_ * k)
-        x, y = CFG.get("bubble_x"), CFG.get("bubble_y")           # centre of the circle, in screen pixels
-        l, top, r, b = self._work(x if x is not None else 0, y if y is not None else 0)
-        if x is None or y is None:
-            x, y = r - dot // 2 - round(20 * k), b - dot // 2 - round(20 * k)
-        x, y = max(l + dot // 2, min(r - dot // 2, x)), max(top + dot // 2, min(b - dot // 2, y))
-        t = min(t, b - top)
-        left = x < (l + r) // 2                                    # near the left edge the strip opens to the right
-        px = x - dot // 2 if left else x + dot // 2 - w
-        px, py = max(l, min(r - w, px)), max(top, min(b - t, y - t // 2))
-        self.shape_now, self.left_side = mode, left
-        style = u.GetWindowLongPtrW(h, -20)
+        w, t = (round(430 * k), min(round(660 * k), b - top)) if big else (round(self.WIDE * k), round(max(80, min(self.TALL, int(height))) * k))
+        px, py = (l + r_ - w) // 2, top + (round(40 * k) if big else 0)
+        if not big:
+            fresh = was in ("off", "sheet")
+            self._spot = (px, py, k)
+            if fresh:
+                try:
+                    self._see_through(always=True)                 # the glass is ready before anyone sees it
+                    time.sleep(0.03)
+                except Exception as e:
+                    log.warning(f"glass: {e}")
         typing = big or mode == "type"
+        style = u.GetWindowLongPtrW(h, -20)
         u.SetWindowLongPtrW(h, -20, style & ~0x08000000 if typing else style | 0x08000000)
         u.SetWindowPos(h, ctypes.c_void_p(-1), int(px), int(py), int(w), int(t), 0 if typing else 0x10)
-        rad = round((36 if big else 76) * k)
         g = ctypes.WinDLL("gdi32")
         g.CreateRoundRectRgn.restype = ctypes.c_void_p
-        u.SetWindowRgn(h, g.CreateRoundRectRgn(0, 0, int(w) + 1, int(t) + 1, rad, rad), True)
+        u.SetWindowRgn(h, g.CreateRoundRectRgn(0, 0, w + 1, t + 1, round(36 * k), round(36 * k)) if big else None, True)
         if typing:
             u.SetForegroundWindow(h)
-        self.js("side", bool(left))
-
-    def moved(self):
-        """The user dragged him: remember the place."""
-        r = self.rect()
-        if not r or self.shape_now in ("sheet", "type"):
-            return
-        half = round(38 * (self.u32().GetDpiForWindow(self.hwnd()) or 96) / 96)
-        CFG["bubble_x"] = r[0] + half if self.shape_now == "dot" or self.left_side else r[2] - half
-        CFG["bubble_y"] = (r[1] + r[3]) // 2
-        save_config()
-        self.shape(self.shape_now, 76 if self.shape_now == "dot" else round((r[3] - r[1]) / half * 38))
 
     def show_window(self, quietly=True):
         was_hidden = not getattr(self, "visible", True)
@@ -1007,7 +1031,8 @@ class Ears:
         score = max(self.ww.predict(chunk).values())
         if self._fresh < 6 or score < float(CFG.get("wake_threshold", 0.5)):
             return None
-        ui.state("listening")                 # he reacts right away, before anything else happens
+        if score >= self.SURE:
+            ui.state("listening")             # he reacts right away; an unsure call is checked first, so nothing flashes
         peak, frames, after, quiet = score, list(self._ring), 0, 0
         for _ in range(9):                    # does the sentence go on, or was it only the name?
             c = self.read()
@@ -1022,6 +1047,8 @@ class Ears:
         self.ww.reset()
         self._ring = None
         sure = peak >= self.SURE
+        if sure:
+            ui.state("listening")
         audio = self.np.concatenate(frames)
         extra = []
         if not sure:                          # check the name first; keep recording meanwhile so nothing is lost
@@ -1039,6 +1066,7 @@ class Ears:
             ui.state("idle")
             return VoiceID.DENIED
         self.ref_level = self.level_of(audio)
+        ui.state("listening")
         frames += extra
         if after < 5 and sum(self.speech_prob(c) >= 0.5 for c in extra) < 3:
             self._carry = extra               # only the name; what he starts saying next is kept
@@ -1276,6 +1304,23 @@ class Ears:
             return longest
         return min(longest, 1.1)
 
+    def _talk_no(self, done=False):
+        self._talk = getattr(self, "_talk", 0) + (1 if done else 0)
+        return self._talk
+
+    def _show_words(self, pcm, talk):
+        """A quick draft of the sentence so far, only for the eyes. The real text is written down when he finishes."""
+        try:
+            res = self.rec.recognize_google(self.sr.AudioData(pcm, SAMPLE_RATE, 2), language="he-IL", show_all=True)
+            t = ((res or {}).get("alternative") or [{}])[0].get("transcript", "") if isinstance(res, dict) else ""
+        except Exception:
+            return
+        m = self.NAME_RE.search(t)
+        if m and len(t[:m.start()].split()) <= 2:
+            t = t[m.end():]
+        if t.strip() and talk == self._talk_no():
+            ui.js("hearing", t.strip(" ,."))
+
     def _capture(self, frames, voiced=0, max_seconds=40.0, silence_end=None):
         """Record until the sentence is over and return its text. It is written down already during the first short
         pause, so when the sentence really is over the words are ready and nothing is left to wait for."""
@@ -1286,7 +1331,7 @@ class Ears:
             from concurrent.futures import ThreadPoolExecutor
             self._stt_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="stt")
         step = CHUNK / SAMPLE_RATE
-        silent, total, early = 0.0, 0.0, None
+        silent, total, early, live, live_at = 0.0, 0.0, None, None, 0.0
         loud = self.level_of(np.concatenate(frames)) if frames else 0.0      # how loud the speaker himself is
         while True:
             c = self.read()
@@ -1301,6 +1346,9 @@ class Ears:
                 voiced += 1
             else:
                 silent += step
+            if voiced >= 5 and silent < 0.3 and total - live_at >= 0.6 and (live is None or live.done()):
+                live_at = total              # his words appear on the glass while he is still talking
+                live = self._stt_pool.submit(self._show_words, np.concatenate(frames).tobytes(), self._talk_no())
             if early is None and voiced >= 4 and silent >= 0.4:
                 early = self._stt_pool.submit(self.transcribe, np.concatenate(frames).tobytes())
             if early is not None and early.done():
@@ -1312,6 +1360,7 @@ class Ears:
                     break
             if silent >= silence_end or total >= max_seconds:
                 break
+        self._talk_no(done=True)
         self.last_pcm = None
         if voiced < 4:                       # under ~0.3s of speech = a cough / click, ignore
             ui.state("idle")
@@ -6029,9 +6078,6 @@ class Api:
     def shape(self, mode, height=76):
         ui.shape(mode, height)
 
-    def moved(self):
-        ui.moved()
-
     def el_voices(self, key=""):
         import httpx
         k = (key or "").strip() or CFG.get("el_api_key", "")
@@ -6214,15 +6260,15 @@ def start_tray():
             ui.show_window()
             ui.js("settings")
 
-        def toggle_(icon, item):
-            ui.hide_window() if getattr(ui, "visible", True) else ui.show_window()
+        def write_(icon, item):
+            ui.js("write")
 
         def quit_(icon, item):
             icon.stop()
             os._exit(0)
         icon = pystray.Icon("JARVIS", img, "סיגי - מקשיב ל\"היי סיגי\"",
                             menu=pystray.Menu(pystray.MenuItem("הגדרות", settings_, default=True),
-                                              pystray.MenuItem("הסתר או הצג", toggle_),
+                                              pystray.MenuItem("כתוב לסיגי", write_),
                                               pystray.MenuItem("יציאה", quit_)))
         icon.run_detached()
         global TRAY
@@ -6292,14 +6338,14 @@ def main():
             pass
     window = webview.create_window(
         APP_NAME, url=str(HERE / "hud.html"), js_api=Api(),
-        width=76, height=76, min_size=(60, 60), background_color="#1c6b52",
+        x=-6000, y=0, width=720, height=100, min_size=(60, 60), background_color="#e9edf2",
         frameless=True, easy_drag=False, on_top=True, shadow=False,
     )
     ui.visible = True
     try:
         window.events.shown += lambda *a: ui.dress()
     except Exception as e:
-        log.warning(f"bubble: {e}")
+        log.warning(f"window: {e}")
     start_tray()
     set_start_with_windows(bool(CFG.get("start_with_windows", True)))
     ui.window = window
