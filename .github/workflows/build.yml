@@ -1,5 +1,6 @@
 name: Build Sigi for Windows
 
+# By hand from any branch: builds, tests and photographs. A release is published only with "publish" on, or for a v* tag.
 on:
   push:
     tags: ["v*"]
@@ -16,6 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -28,86 +30,160 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Download wake-word and voice-detector models (bundled into the app)
-        run: python -c "import openwakeword; openwakeword.utils.download_models()"
+      - name: Wake-word models in, unused big files out
+        run: python .github/slim_packages.py
 
       - name: Version
         id: ver
         shell: bash
-        run: echo "v=$(cat version.txt | tr -d '\r\n ')" >> "$GITHUB_OUTPUT"
+        run: |
+          v="$(tr -d '\r\n ' < version.txt)"
+          [[ "$v" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "bad version.txt: $v"; exit 1; }
+          echo "v=$v" >> "$GITHUB_OUTPUT"
 
       - name: Build JARVIS.exe
+        env:
+          PYTHONPATH: ${{ github.workspace }}      # so --collect-submodules finds the sigi package
         run: >
           pyinstaller --noconfirm --clean --windowed --name JARVIS
           --icon assets/jarvis.ico
-          --add-data "hud.html;."
+          --runtime-hook .github/slim_hook.py
+          --add-data "version.txt;."
+          --add-data "sigi/hud.html;sigi"
           --add-data "assets/jarvis.ico;assets"
+          --add-data "assets/overlay_font.ttf;assets"
           --add-data "assets/speaker.onnx;assets"
           --add-data "assets/hey_sigi.onnx;assets"
           --add-data "assets/test_call.wav;assets"
           --add-data "assets/test_other.wav;assets"
+          --collect-submodules sigi
+          --collect-data openwakeword
+          --collect-data speech_recognition
           --collect-all uiautomation
           --collect-submodules comtypes
-          --collect-all openwakeword
           --collect-all webview
           --collect-all clr_loader
           --collect-all pythonnet
-          --collect-data speech_recognition
-          --collect-all ddgs
-          --collect-all primp
-          --collect-all edge_tts
-          --collect-submodules pygame
-          --hidden-import pyautogui
+          --collect-submodules edge_tts
           --hidden-import pystray._win32
-          --collect-submodules qrcode
-          --hidden-import pyperclip
-          jarvis.py
+          --hidden-import pygame._sdl2.audio
+          --exclude-module tkinter
+          --exclude-module scipy
+          --exclude-module sklearn
+          --exclude-module joblib
+          --exclude-module pkg_resources
+          --exclude-module setuptools
+          --exclude-module pygame.tests
+          --exclude-module pygame.examples
+          --exclude-module pygame.docs
+          --exclude-module onnxruntime.quantization
+          --exclude-module onnxruntime.transformers
+          --exclude-module onnxruntime.tools
+          sigi_main.py
+
+      - name: Package size
+        shell: pwsh
+        run: |
+          $all = Get-ChildItem dist\JARVIS -Recurse -File
+          "TOTAL {0:N0} MB" -f (($all | Measure-Object Length -Sum).Sum / 1MB)
+          Get-ChildItem dist\JARVIS\_internal | ForEach-Object {
+            [pscustomobject]@{ MB = [math]::Round((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1); Name = $_.Name }
+          } | Sort-Object MB -Descending | Select-Object -First 20 | Format-Table -AutoSize
 
       - name: Self-test the packaged app
         shell: pwsh
         run: |
           $env:JARVIS_SELFTEST_OUT = "$PWD\selftest.txt"
-          $p = Start-Process -FilePath "dist\JARVIS\JARVIS.exe" -ArgumentList "--selftest" -Wait -PassThru
-          Get-Content selftest.txt
+          $env:SIGI_DATA_DIR = "$env:RUNNER_TEMP\sigi-selftest"
+          $p = Start-Process -FilePath "dist\JARVIS\JARVIS.exe" -ArgumentList "--selftest" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(280000)) {   # it gives up by itself after 4 minutes
+            $p.Kill(); throw "self-test did not finish" }
+          Get-Content selftest.txt -Encoding utf8
           if ($p.ExitCode -ne 0) { throw "self-test failed (exit $($p.ExitCode))" }
 
-      - name: Photograph the glass box
+      # The real app walks through its states by itself (sigi/demo.py); each is photographed over a colourful desktop.
+      - name: Photograph the app
         shell: pwsh
         continue-on-error: true
         run: |
           $env:SIGI_VISIBLE = "1"
+          $env:SIGI_DEMO = "1"
+          $env:SIGI_DEMO_STATE = "$env:RUNNER_TEMP\demo_state.txt"
+          $env:SIGI_DATA_DIR = "$env:RUNNER_TEMP\sigi-demo"
           $env:SDL_AUDIODRIVER = "dummy"
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq "image/jpeg"
+          $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]80)
           function Photo($name) {
-            $i = New-Object System.Drawing.Bitmap 760,360
-            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen([int](($b.Width-760)/2),0,0,0,$i.Size)
-            $i.Save("$PWD\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$PWD\$name.jpg", $jpeg, $q)
             "PHOTO $name " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\$name.jpg"))
           }
+          $desk = Start-Process python -ArgumentList ".github\photo_desk.py" -PassThru
+          Start-Sleep 4
           $p = Start-Process -FilePath "dist\JARVIS\JARVIS.exe" -PassThru
-          Start-Sleep 25
-          Photo settings
-          [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
-          Start-Sleep 1
-          Photo strip
-          Start-Sleep 8
-          Photo gone
-          Get-Content "$env:APPDATA\JARVIS\jarvis.log" -Tail 40
-          Stop-Process -Id $p.Id -Force
+          $seen = ""; $end = (Get-Date).AddSeconds(150)
+          while ((Get-Date) -lt $end) {
+            $now = (Get-Content $env:SIGI_DEMO_STATE -Raw -ErrorAction SilentlyContinue) -replace '\s', ''
+            if ($now -eq "done") { break }
+            if ($now -and $now -ne $seen) {
+              $seen = $now
+              if ($now -eq "rest") { Start-Sleep 4 } else { Start-Sleep 2 }   # let it settle; resting fades slowly
+              Photo $now
+            }
+            Start-Sleep -Milliseconds 200
+          }
+          if ($seen -ne "rest") { "the demo stopped at '$seen'" }
+          Get-Content "$env:SIGI_DATA_DIR\sigi.log" -Tail 60 -Encoding utf8
+          Stop-Process -Id $p.Id, $desk.Id -Force -ErrorAction SilentlyContinue
 
       - name: Build installer
         shell: pwsh
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.v }}" installer.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DMyAppVersion=${{ steps.ver.outputs.v }}" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+          "INSTALLER {0:N1} MB" -f ((Get-Item output\JARVIS-Setup.exe).Length / 1MB)
+
+      # What every user goes through: a silent update over an older, running program.
+      - name: Try the silent update
+        shell: pwsh
+        run: |
+          $env:SDL_AUDIODRIVER = "dummy"
+          $app = "$env:LOCALAPPDATA\Programs\JARVIS"; $data = "$env:APPDATA\JARVIS"
+          function Update {
+            $s = Start-Process "$PWD\output\JARVIS-Setup.exe" -PassThru -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/LOG=$PWD\setup.log"
+            $null = $s.Handle
+            if (-not $s.WaitForExit(300000)) { throw "the installer did not finish" }
+            if ($s.ExitCode -ne 0) { Get-Content setup.log -Tail 40; throw "installer exit $($s.ExitCode)" }
+            Start-Sleep 15
+            $run = @(Get-Process JARVIS -ErrorAction SilentlyContinue)
+            if ($run.Count -ne 1) { Get-Content "$data\sigi.log" -Tail 40; throw "expected one running Sigi, found $($run.Count)" }
+            $run[0].Id
+          }
+          New-Item -ItemType Directory -Force "$app\_internal\old_lib", $data | Out-Null
+          "old" | Set-Content "$app\_internal\old_lib\leftover.txt"
+          "mine" | Set-Content "$data\memory.json"
+          $first = Update
+          if (Test-Path "$app\_internal\old_lib") { throw "files of the old version stayed" }
+          $second = Update
+          if ($first -eq $second) { throw "the running program was not replaced" }
+          if ((Get-Content "$data\memory.json") -ne "mine") { throw "user data was touched" }
+          "UPDATE OK: $first closed, $second running"
+          Stop-Process -Name JARVIS -Force
 
       - name: Upload build
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-Setup
           path: |
             output/JARVIS-Setup.exe
             selftest.txt
+            setup.log
             *.jpg
 
       - name: Publish release
